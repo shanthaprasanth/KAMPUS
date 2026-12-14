@@ -36,7 +36,7 @@ sudo pacman -S nodejs npm git python base-devel
 Clone the repository and enter the project folder:
 
 ```bash
-git clone YOUR_KAMPUS_GITHUB_URL
+git clone https://github.com/shanthaprasanth/KAMPUS
 cd KAMPUS
 ```
 

@@ -1,93 +1,344 @@
 # KAMPUS
 
-A small web app for a campus super-app demo: canteen pre-order with QR pickup, announcements, a simulated bus tracker, and student status. Built with plain HTML/CSS/JS on the frontend and Express + SQLite on the backend.
+**Your Campus, One Platform.**
 
-## System Requirements
+KAMPUS is a campus platform that brings everyday student and staff services into one place. It includes canteen pre-ordering, QR-based pickup, announcements, bus tracking, and student status.
 
-### Required Software
+## Features
 
-- **Node.js** 18 or newer
-- **npm**
-- **Git**
-- **Python 3**
-- **Make**
-- **GCC / G++** (C/C++ compiler, required for native modules if prebuilt binaries are unavailable)
+- **Canteen:** Browse menu items, manage a cart, and place pre-orders.
+- **QR pickup:** Receive a time-limited QR code after simulated payment. Staff can scan and redeem it once.
+- **Order management:** Track orders, view order history, and cancel eligible orders.
+- **Staff menu management:** Add and update menu items and stock.
+- **Announcements:** Students can view announcements; staff and admins can publish them.
+- **Bus tracking:** View simulated bus positions, routes, stops, and estimated arrival times.
+- **Student status:** View attendance, fee status, and library books due.
+- **Role-based access:** Separate student, staff, and admin permissions.
 
-### Install Dependencies
+## Tech Stack
 
-#### openSUSE
+| Layer          | Technology                 |
+| -------------- | -------------------------- |
+| Frontend       | HTML, CSS, JavaScript      |
+| Backend        | Node.js, Express           |
+| Database       | SQLite with better-sqlite3 |
+| Authentication | JWT and bcrypt             |
+| QR codes       | qrcode                     |
+
+## Screenshots
+
+\<!-- Add screenshots in docs/screenshots/ and uncomment these when available. -->
+
+\<!-- ![KAMPUS Dashboard]\(docs/screenshots/home.png) ![KAMPUS Canteen]\(docs/screenshots/canteen.png) -->
+
+## Requirements
+
+- Node.js 22 recommended
+- npm
+- Git
+- A C/C++ build toolchain if a native dependency needs to compile locally
+
+The project includes an `.nvmrc` file specifying Node.js 22.24.0.
+
+## Getting Started
+
+### 1. Clone the repository
+
 ```bash
-sudo zypper install -y nodejs npm git python3 make gcc-c++
-```
-
-#### Ubuntu / Debian
-```bash
-sudo apt update
-sudo apt install -y nodejs npm git python3 make g++
-```
-
-#### Arch Linux
-```bash
-sudo pacman -S nodejs npm git python base-devel
-```
-
-## Setup
-
-Clone the repository and enter the project folder:
-
-```bash
-git clone YOUR_KAMPUS_GITHUB_URL
+git clone https://github.com/shanthaprasanth/KAMPUS.git
 cd KAMPUS
 ```
 
-Install dependencies:
+### 2. Select Node.js
+
+If you use [fnm](https://github.com/Schniz/fnm):
+
+```bash
+fnm install 22.24.0
+fnm use 22.24.0
+```
+
+### 3. Install dependencies
 
 ```bash
 npm install
 ```
 
-Start the server:
+### 4. Start KAMPUS
 
 ```bash
 npm start
 ```
 
+Open:
 
-## Demo login credentials
+```text
+http://localhost:3000
+```
 
-| Role | Email | Password |
-| --- | --- | --- |
+On the first start, the server automatically creates a local `.env` file with randomly generated JWT and QR secrets.
+
+The default server port is `3000`. You can override it using the `PORT` environment variable.
+
+## Demo Accounts
+
+| Role    | Email                 | Password      |
+| ------- | --------------------- | ------------- |
 | Student | `student@college.edu` | `password123` |
-| Staff | `staff@college.edu` | `password123` |
-| Admin | `admin@college.edu` | `password123` |
+| Staff   | `staff@college.edu`   | `password123` |
+| Admin   | `admin@college.edu`   | `password123` |
 
-Payment is a simulation — no real money is processed.
+These are demonstration credentials, not production accounts.
 
-## Features
+## API Documentation
 
-- **Canteen:** category tabs, a cart that survives page navigation, stock limits, staff menu management, mock UPI payment, and a signed single-use pickup QR. Unpaid orders release their reserved stock after 15 minutes; paid pickup codes expire after 40 minutes.
-- **My Orders:** students can review all their past orders, see item details and statuses, open a paid order's QR again, and cancel an order before pickup (cancelling returns the reserved stock and invalidates the QR). Staff see cancelled orders with their status in the live queue.
-- **Pickup scanner:** staff/admin can scan (or manually paste) a QR token, see the student and items, and redeem it once. Replays and expired codes are rejected.
-- **Announcements:** read-only for students; staff/admin can post.
-- **Bus tracking:** simulated live positions, delays, per-stop scheduled/live times and ETAs (placeholder for a real GPS feed).
-- **Student status:** attendance, fee status, and library books due.
+Base URL:
 
-## Project layout
-
-```
-public/                 Plain HTML/CSS/JS frontend
-  shared/auth.js        Token storage, API wrapper, login guard
-  canteen/              Menu, checkout/QR, staff scanner, menu manager
-  announcements/        Announcement list + posting form
-  bus/, student/        Feature pages
-server/
-  index.js              Express app, static files, error handling
-  db.js                 SQLite schema, one-time migrations, demo seed data
-  middleware/           Auth, role checks, simple rate limiter
-  routes/               One router per feature
-kahe.sqlite*            Local demo database (not committed)
+```text
+http://localhost:3000/api
 ```
 
-## Notes
+Protected endpoints require a JWT access token in the Authorization header:
 
-- This is a college demo, not production-ready: tokens are not revocable after logout, the rate limiter is in-memory, and bus data is simulated.
+```text
+Authorization: Bearer YOUR_TOKEN
+```
+
+### Health
+
+| Method | Endpoint  | Authentication |
+| ------ | --------- | -------------- |
+| GET    | `/health` | Not required   |
+
+Example:
+
+```bash
+curl http://localhost:3000/api/health
+```
+
+### Authentication
+
+| Method | Endpoint         | Description        |
+| ------ | ---------------- | ------------------ |
+| POST   | `/auth/register` | Register a student |
+| POST   | `/auth/login`    | Log in             |
+| GET    | `/auth/me`       | Get current user   |
+
+Login:
+
+```bash
+curl -X POST http://localhost:3000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "student@college.edu",
+    "password": "password123"
+  }'
+```
+
+Registration:
+
+```bash
+curl -X POST http://localhost:3000/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Demo Student",
+    "email": "newstudent@college.edu",
+    "password": "securepassword"
+  }'
+```
+
+Registration is open for student accounts only. The email must use `@college.edu`, and passwords must contain at least eight characters.
+
+After login, copy the returned token and set it in your terminal:
+
+```bash
+export TOKEN="YOUR_JWT_TOKEN"
+```
+
+Get the current user:
+
+```bash
+curl http://localhost:3000/api/auth/me \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### Canteen
+
+| Method | Endpoint                     | Description                       |
+| ------ | ---------------------------- | --------------------------------- |
+| GET    | `/canteen/menu`              | View available menu items         |
+| GET    | `/canteen/staff/menu`        | View all menu items (staff/admin) |
+| POST   | `/canteen/staff/menu`        | Add a menu item (staff/admin)     |
+| PATCH  | `/canteen/staff/menu/:id`    | Update a menu item (staff/admin)  |
+| POST   | `/canteen/orders`            | Create an order                   |
+| POST   | `/canteen/orders/:id/pay`    | Simulate payment                  |
+| GET    | `/canteen/orders/:id/qr`     | Get pickup QR image               |
+| GET    | `/canteen/orders/:id`        | Get order status                  |
+| GET    | `/canteen/my/orders`         | List your orders                  |
+| POST   | `/canteen/orders/:id/cancel` | Cancel an eligible order          |
+| GET    | `/canteen/staff/orders`      | View staff order queue            |
+| POST   | `/canteen/verify`            | Redeem a pickup QR (staff/admin)  |
+
+Get the menu:
+
+```bash
+curl http://localhost:3000/api/canteen/menu \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+Create an order (replace `1` with an available menu item ID):
+
+```bash
+curl -X POST http://localhost:3000/api/canteen/orders \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "items": [
+      {
+        "menuItemId": 1,
+        "qty": 2
+      }
+    ]
+  }'
+```
+
+Pay for an order (replace `ORDER_ID` with the returned order ID):
+
+```bash
+curl -X POST http://localhost:3000/api/canteen/orders/ORDER_ID/pay \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+The payment endpoint is simulated. It does not process real money.
+
+Get the QR image:
+
+```bash
+curl http://localhost:3000/api/canteen/orders/ORDER_ID/qr \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+The response contains a PNG data URL and its expiry time.
+
+### Staff QR Verification
+
+Use a staff or admin token for this endpoint. Replace `QR_TOKEN` with the token returned by the payment endpoint.
+
+```bash
+curl -X POST http://localhost:3000/api/canteen/verify \
+  -H "Authorization: Bearer $STAFF_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "token": "QR_TOKEN"
+  }'
+```
+
+A redeemed QR cannot be reused.
+
+### Announcements
+
+| Method | Endpoint         | Description                           |
+| ------ | ---------------- | ------------------------------------- |
+| GET    | `/announcements` | View announcements                    |
+| POST   | `/announcements` | Publish an announcement (staff/admin) |
+
+Get announcements:
+
+```bash
+curl http://localhost:3000/api/announcements \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+Publish an announcement:
+
+```bash
+curl -X POST http://localhost:3000/api/announcements \
+  -H "Authorization: Bearer $STAFF_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "Campus Update",
+    "body": "Please check the latest campus announcement."
+  }'
+```
+
+### Bus Tracking
+
+| Method | Endpoint | Description                                |
+| ------ | -------- | ------------------------------------------ |
+| GET    | `/bus`   | Get bus positions, routes, stops, and ETAs |
+
+```bash
+curl http://localhost:3000/api/bus \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+Bus positions are simulated and are not connected to a real GPS service.
+
+### Student Status
+
+| Method | Endpoint          | Description                      |
+| ------ | ----------------- | -------------------------------- |
+| GET    | `/student/status` | Get the current student's status |
+
+```bash
+curl http://localhost:3000/api/student/status \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+## Project Structure
+
+```text
+KAMPUS/
+├── public/
+│   ├── shared/
+│   │   ├── auth.js
+│   │   └── style.css
+│   ├── canteen/
+│   ├── announcements/
+│   ├── bus/
+│   ├── student/
+│   ├── index.html
+│   └── login.html
+├── server/
+│   ├── middleware/
+│   │   ├── auth.js
+│   │   └── rateLimit.js
+│   ├── routes/
+│   │   ├── auth.js
+│   │   ├── announcements.js
+│   │   ├── bus.js
+│   │   ├── canteen.js
+│   │   └── student.js
+│   ├── db.js
+│   └── index.js
+├── .nvmrc
+├── package.json
+└── README.md
+```
+
+## Configuration and Data
+
+- `.env` is generated locally on first startup.
+- `JWT_SECRET` signs authentication tokens.
+- `QR_SECRET` signs pickup QR tokens.
+- `PORT` controls the server port (default: `3000`).
+- `CORS_ORIGIN` controls the allowed cross-origin frontend origin. Cross-origin access is disabled by default.
+- SQLite data is stored locally and is not intended to be committed.
+
+Keep `.env`, database files, and credentials out of Git.
+
+## Important Notes
+
+KAMPUS is a demonstration project, not a production-ready campus management system.
+
+- Payments are simulated; no real transactions occur.
+- Bus tracking uses simulated positions rather than live GPS.
+- Authentication tokens expire after 12 hours.
+- Unpaid orders reserve stock for 15 minutes.
+- Paid pickup QR codes expire after 40 minutes.
+- Pickup codes are single-use.
+- The authentication rate limiter is in-memory.
+
+## License
+
+No license has been specified yet. All rights are reserved unless a license is added to this repository.

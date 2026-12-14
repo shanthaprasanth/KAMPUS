@@ -1,92 +1,182 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Pickup Scanner -KAMPUS</title>
-<link rel="stylesheet" href="/shared/style.css">
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <title>Pickup Scanner - KAMPUS</title>
+  <meta name="description" content="Staff pickup scanner for canteen orders.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="/shared/style.css">
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 </head>
 <body>
-  <div class="topbar">
-    <a href="/index.html">&larr; KAMPUS</a>
-    <span>Staff Pickup Scanner</span>
-  </div>
-  <div class="container">
-    <div class="card">
-      <h1>Scan Pickup QR</h1>
-      <div id="reader" style="width:100%; max-width:400px; margin:0 auto;"></div>
-      <p class="muted" id="scanHint">Point the camera at the student's QR code.</p>
-    </div>
-
-    <div class="card" id="resultCard" style="display:none;">
-      <h2 id="resultTitle"></h2>
-      <div id="resultBody"></div>
-      <button class="btn" id="scanAgainBtn" style="margin-top:12px;">Scan Next</button>
-    </div>
-
-    <div class="card">
-      <div class="section-heading">
-        <div>
-          <h2>All Canteen Orders</h2>
-          <p class="muted">Live list of student orders and their pickup status.</p>
+  <div class="app-shell">
+    <div class="sidebar-overlay"></div>
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
         </div>
-        <button class="btn secondary refresh-orders" id="refreshOrdersBtn" type="button">Refresh</button>
+        <div>
+          <span class="brand-name">KAMPUS</span>
+          <span class="brand-tag">Campus Platform</span>
+        </div>
       </div>
-      <div id="ordersList" class="muted">Loading orders...</div>
-    </div>
+      <div class="sidebar-section-label">Main</div>
+      <nav class="sidebar-nav" aria-label="Main navigation">
+        <a class="nav-item" href="/index.html" data-nav="dashboard"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg><span>Dashboard</span></a>
+        <a class="nav-item" href="/announcements/index.html" data-nav="announcements"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 17H2a3 3 0 0 0 3-3V9a7 7 0 0 1 14 0v5a3 3 0 0 0 3 3zm-8.27 4a2 2 0 0 1-3.46 0"/></svg><span>Announcements</span></a>
+        <a class="nav-item" href="/bus/index.html" data-nav="bus"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="14" rx="2"/><path d="M3 10h18"/><line x1="7" y1="21" x2="7" y2="17"/><line x1="17" y1="21" x2="17" y2="17"/><circle cx="7.5" cy="14" r="1"/><circle cx="16.5" cy="14" r="1"/></svg><span>Bus Tracking</span></a>
+      </nav>
+      <div class="sidebar-section-label">Staff</div>
+      <nav class="sidebar-nav" aria-label="Staff navigation">
+        <a class="nav-item" href="/canteen/scanner.html" data-nav="scanner"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg><span>Pickup Scanner</span></a>
+        <a class="nav-item" href="/canteen/manage-menu.html" data-nav="manage-menu"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg><span>Manage Menu</span></a>
+      </nav>
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-user">
+        <div class="user-avatar" data-user-avatar>U</div>
+        <div class="user-meta">
+          <span class="user-name" data-user-name>User</span>
+          <span class="user-role" data-user-role>staff</span>
+        </div>
+      </div>
+      <button class="sidebar-logout" data-logout><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>Sign out</span></button>
+    </aside>
 
-    <div class="card">
-      <h2>Manual entry (fallback)</h2>
-      <p class="muted">If the camera isn't available, paste the token manually.</p>
-      <input id="manualToken" placeholder="Paste QR token here">
-      <button class="btn secondary" id="manualVerifyBtn">Verify</button>
+    <div class="main-wrap">
+      <header class="page-header">
+        <div class="page-header-left">
+          <button class="mobile-menu-btn" data-menu-toggle aria-label="Open menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="page-title-wrap">
+            <span class="page-eyebrow">Staff</span>
+            <div class="page-title">Pickup Scanner</div>
+          </div>
+        </div>
+        <div class="header-right">
+          <span class="header-date" data-header-date></span>
+          <div class="header-avatar" data-user-avatar>U</div>
+        </div>
+      </header>
+
+      <main class="page-content">
+        <div class="page-lead">
+          <div>
+            <span class="eyebrow muted-eyebrow">Staff console</span>
+            <h1>Pickup verification</h1>
+            <p>Scan a student's QR code to confirm and complete an order pickup.</p>
+          </div>
+          <div class="lead-side">
+            <a class="btn btn-secondary lead-action" href="/canteen/manage-menu.html">Manage menu</a>
+          </div>
+        </div>
+
+        <div class="console-grid">
+          <section class="section-panel">
+            <div class="section-head">
+              <div>
+                <span class="eyebrow">Verification</span>
+                <h2>Scan pickup code</h2>
+                <p>Point the camera at the student's pickup pass.</p>
+              </div>
+              <span class="badge badge-info" id="scannerStatus">Ready</span>
+            </div>
+
+            <div class="camera-stage">
+              <div id="reader"></div>
+            </div>
+            <p class="scan-caption" id="scanHint">Camera access is required for scanning. Manual entry is available below.</p>
+
+            <div id="resultCard" class="scan-result" style="display:none;">
+              <div class="scan-result-title" id="resultTitle"></div>
+              <div class="scan-result-body" id="resultBody"></div>
+              <button class="btn btn-secondary btn-sm" id="scanAgainBtn" style="margin-top:14px;">Scan next order</button>
+            </div>
+
+            <div class="manual-entry">
+              <h3>Manual token entry</h3>
+              <p>If the camera isn't available, paste the QR token below.</p>
+              <div class="manual-row">
+                <input id="manualToken" class="input" placeholder="Paste QR token here" aria-label="QR token">
+                <button class="btn btn-secondary" id="manualVerifyBtn" type="button">Verify</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="section-panel">
+            <div class="section-head">
+              <div>
+                <span class="eyebrow">Queue</span>
+                <h2>Live orders</h2>
+                <p>Recent canteen orders and their current status.</p>
+              </div>
+              <button class="btn btn-secondary btn-sm" id="refreshOrdersBtn" type="button">Refresh</button>
+            </div>
+            <div id="ordersList" class="order-queue">
+              <p class="muted loading-text">Loading orders...</p>
+            </div>
+          </section>
+        </div>
+      </main>
     </div>
   </div>
 
   <script src="/shared/auth.js"></script>
   <script>
     Kahe.requireLogin();
+    Kahe.initShell('scanner');
+
     const user = Kahe.getUser();
     if (!user || (user.role !== 'staff' && user.role !== 'admin')) {
-      document.body.innerHTML = '<div class="container"><div class="card error">Staff access only.</div></div>';
+      document.querySelector('.page-content').innerHTML = '<div class="card"><div class="notice notice-danger">Staff access only. Please sign in with a staff or admin account.</div></div>';
       throw new Error('unauthorized');
     }
 
-    let scanner;
+    let scanner = null;
     let isProcessing = false;
 
     function escapeHtml(value) {
-      return String(value).replace(/[&<>'"]/g, character => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
-      }[character]));
+      return Kahe.escapeHtml(value);
     }
 
     function formatStatus(status) {
-      return status.replace('_', ' ');
+      const labels = {
+        pending: 'Pending payment',
+        paid: 'Paid',
+        picked_up: 'Picked up',
+        expired: 'Expired',
+        cancelled: 'Cancelled'
+      };
+      return labels[status] || status.replace('_', ' ');
     }
 
     async function loadOrders() {
       const list = document.getElementById('ordersList');
       try {
         const { orders } = await Kahe.api('/api/canteen/staff/orders');
-        if (orders.length === 0) {
-          list.innerHTML = '<p class="muted">No orders have been placed yet.</p>';
+        if (!orders || orders.length === 0) {
+          list.innerHTML = '<p class="muted" style="padding:12px 0;">No orders have been placed yet.</p>';
           return;
         }
         list.innerHTML = orders.map(order => {
-          const items = order.items.map(item => `${escapeHtml(item.name)} × ${item.qty}`).join(', ');
+          const items = (order.items || []).map(item => `${escapeHtml(item.name)} × ${item.qty}`).join(', ');
+          const status = escapeHtml(order.status);
           return `
-            <div class="staff-order">
-              <div class="staff-order-main">
-                <strong>Order #${order.id}</strong>
-                <span class="muted">${escapeHtml(order.student_name)} · ${escapeHtml(order.student_email)}</span>
-                <span class="muted">${items || 'No items'}</span>
-                ${order.cancelled_at ? `<span class="muted">Cancelled ${escapeHtml(order.cancelled_at)}</span>` : ''}
+            <div class="queue-item">
+              <div class="queue-main">
+                <div class="queue-id">Order #${order.id}</div>
+                <div class="queue-customer">${escapeHtml(order.student_name || 'Student')} · ${escapeHtml(order.student_email || '')}</div>
+                <div class="queue-items">${items || 'No items'}</div>
+                ${order.cancelled_at ? `<div class="queue-items" style="margin-top:4px; color:#a05858;">Cancelled ${escapeHtml(Kahe.formatDate(order.cancelled_at))}</div>` : ''}
+                ${order.picked_up_at ? `<div class="queue-items" style="margin-top:4px; color:#2e7a55;">Picked up ${escapeHtml(Kahe.formatDate(order.picked_up_at))}</div>` : ''}
               </div>
-              <div class="staff-order-meta">
-                <strong>₹${order.total}</strong>
-                <span class="badge ${escapeHtml(order.status)}">${escapeHtml(formatStatus(order.status))}</span>
+              <div class="queue-side">
+                <div class="queue-total">₹${escapeHtml(order.total)}</div>
+                <span class="badge badge-${status}">${escapeHtml(formatStatus(order.status))}</span>
               </div>
             </div>`;
         }).join('');
@@ -97,36 +187,56 @@
 
     async function verifyToken(token) {
       if (isProcessing) return;
+      const cleanToken = String(token || '').trim();
+      if (!cleanToken) return;
+
       isProcessing = true;
       const resultCard = document.getElementById('resultCard');
       const title = document.getElementById('resultTitle');
       const body = document.getElementById('resultBody');
+      const statusBadge = document.getElementById('scannerStatus');
+
       resultCard.style.display = 'block';
+      resultCard.className = 'scan-result';
+      title.textContent = 'Verifying...';
+      title.style.color = '#5a6a80';
+      body.innerHTML = '<p class="muted">Checking the pickup code...</p>';
+      statusBadge.textContent = 'Verifying';
+      statusBadge.className = 'badge badge-pending';
 
       try {
         const data = await Kahe.api('/api/canteen/verify', {
           method: 'POST',
-          body: JSON.stringify({ token })
+          body: JSON.stringify({ token: cleanToken })
         });
-        title.textContent = '✅ Order Verified';
-        title.style.color = '#16a34a';
-        const itemsHtml = data.items
-          .map(i => `<div>${escapeHtml(i.name)} x${escapeHtml(i.qty)}</div>`)
+        resultCard.classList.add('success');
+        title.textContent = 'Order verified';
+        title.style.color = '#247a50';
+        statusBadge.textContent = 'Verified';
+        statusBadge.className = 'badge badge-picked_up';
+
+        const itemsHtml = (data.items || [])
+          .map(i => `<div>${escapeHtml(i.name)} × ${escapeHtml(i.qty)}</div>`)
           .join('');
         body.innerHTML = `
-          <p><strong>${escapeHtml(data.student.name)}</strong> (${escapeHtml(data.student.email)})</p>
-          ${itemsHtml}
-          <p style="margin-top:8px;">Total: ₹${escapeHtml(data.total)}</p>
+          <p><strong>${escapeHtml(data.student && data.student.name ? data.student.name : 'Student')}</strong>${data.student && data.student.email ? ` <span class="muted">(${escapeHtml(data.student.email)})</span>` : ''}</p>
+          <p><span class="muted">Order #${escapeHtml(data.orderId)} · Total ₹${escapeHtml(data.total)}</span></p>
+          <div style="margin-top:10px; padding-top:10px; border-top:1px solid #d6e8dc;">
+            ${itemsHtml || '<span class="muted">No items</span>'}
+          </div>
         `;
         document.getElementById('manualToken').value = '';
         loadOrders();
       } catch (err) {
-        title.textContent = '❌ Verification Failed';
-        title.style.color = '#dc2626';
-        body.innerHTML = `<p class="error">${err.message}</p>`;
+        resultCard.classList.add('error');
+        title.textContent = 'Verification failed';
+        title.style.color = '#c45252';
+        statusBadge.textContent = 'Failed';
+        statusBadge.className = 'badge badge-cancelled';
+        body.innerHTML = `<p class="error" style="margin:0;">${escapeHtml(err.message)}</p>`;
       } finally {
         if (scanner) {
-          scanner.pause(true);
+          try { scanner.pause(true); } catch (e) { /* ignore */ }
         }
       }
     }
@@ -134,23 +244,39 @@
     function startScanner() {
       isProcessing = false;
       document.getElementById('resultCard').style.display = 'none';
+      document.getElementById('scannerStatus').textContent = 'Scanning';
+      document.getElementById('scannerStatus').className = 'badge badge-info';
+
       if (scanner) {
-        scanner.resume();
+        try {
+          scanner.resume();
+          return;
+        } catch (e) {
+          // Fall through to recreate
+        }
+      }
+
+      if (typeof Html5Qrcode === 'undefined') {
+        document.getElementById('scanHint').textContent = 'Scanner library could not be loaded. Use manual entry below.';
+        document.getElementById('scannerStatus').textContent = 'Unavailable';
+        document.getElementById('scannerStatus').className = 'badge badge-neutral';
         return;
       }
+
       scanner = new Html5Qrcode('reader');
       scanner
         .start(
           { facingMode: 'environment' },
-          { fps: 10, qrbox: 220 },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
           (decodedText) => {
             verifyToken(decodedText);
           },
           () => {} // ignore per-frame scan errors
         )
         .catch(() => {
-          document.getElementById('scanHint').textContent =
-            'Camera unavailable — use manual entry below.';
+          document.getElementById('scanHint').textContent = 'Camera unavailable or permission denied. Use manual entry below.';
+          document.getElementById('scannerStatus').textContent = 'Camera unavailable';
+          document.getElementById('scannerStatus').className = 'badge badge-neutral';
         });
     }
 
@@ -159,6 +285,13 @@
     document.getElementById('manualVerifyBtn').addEventListener('click', () => {
       const token = document.getElementById('manualToken').value.trim();
       if (token) verifyToken(token);
+    });
+    document.getElementById('manualToken').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const token = document.getElementById('manualToken').value.trim();
+        if (token) verifyToken(token);
+      }
     });
 
     startScanner();

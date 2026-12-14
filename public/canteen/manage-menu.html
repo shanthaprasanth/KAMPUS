@@ -1,71 +1,304 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Manage Menu - KAMPUS</title>
-<link rel="stylesheet" href="/shared/style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <title>Manage Menu - KAMPUS</title>
+  <meta name="description" content="Staff menu management for the campus canteen.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="/shared/style.css">
 </head>
 <body>
-  <div class="topbar"><a href="/index.html">&larr; KAMPUS</a><span>Manage Canteen Menu</span></div>
-  <div class="container">
-    <div class="card">
-      <h1 id="formTitle">Add Menu Item</h1>
-      <input id="itemName" placeholder="Item name">
-      <input id="itemPrice" type="number" min="0" step="1" placeholder="Price in ₹">
-      <select id="itemCategory">
-        <option>Food &amp; Meals</option>
-        <option>Snacks &amp; Beverages</option>
-      </select>
-      <input id="itemStock" type="number" min="0" step="1" value="15" placeholder="Available quantity (leave blank for no limit)">
-      <p class="muted">Food &amp; Meals start with 15 portions. Leave quantity blank if an item does not need a stock limit.</p>
-      <div id="formError" class="error"></div>
-      <button class="btn" id="saveBtn">Add Item</button>
-      <button class="btn secondary" id="cancelBtn" style="display:none; margin-left:8px;">Cancel Edit</button>
+  <div class="app-shell">
+    <div class="sidebar-overlay"></div>
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        </div>
+        <div>
+          <span class="brand-name">KAMPUS</span>
+          <span class="brand-tag">Campus Platform</span>
+        </div>
+      </div>
+      <div class="sidebar-section-label">Main</div>
+      <nav class="sidebar-nav" aria-label="Main navigation">
+        <a class="nav-item" href="/index.html" data-nav="dashboard"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg><span>Dashboard</span></a>
+        <a class="nav-item" href="/announcements/index.html" data-nav="announcements"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 17H2a3 3 0 0 0 3-3V9a7 7 0 0 1 14 0v5a3 3 0 0 0 3 3zm-8.27 4a2 2 0 0 1-3.46 0"/></svg><span>Announcements</span></a>
+        <a class="nav-item" href="/bus/index.html" data-nav="bus"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="14" rx="2"/><path d="M3 10h18"/><line x1="7" y1="21" x2="7" y2="17"/><line x1="17" y1="21" x2="17" y2="17"/><circle cx="7.5" cy="14" r="1"/><circle cx="16.5" cy="14" r="1"/></svg><span>Bus Tracking</span></a>
+      </nav>
+      <div class="sidebar-section-label">Staff</div>
+      <nav class="sidebar-nav" aria-label="Staff navigation">
+        <a class="nav-item" href="/canteen/scanner.html" data-nav="scanner"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg><span>Pickup Scanner</span></a>
+        <a class="nav-item" href="/canteen/manage-menu.html" data-nav="manage-menu"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg><span>Manage Menu</span></a>
+      </nav>
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-user">
+        <div class="user-avatar" data-user-avatar>U</div>
+        <div class="user-meta">
+          <span class="user-name" data-user-name>User</span>
+          <span class="user-role" data-user-role>staff</span>
+        </div>
+      </div>
+      <button class="sidebar-logout" data-logout><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>Sign out</span></button>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="page-header">
+        <div class="page-header-left">
+          <button class="mobile-menu-btn" data-menu-toggle aria-label="Open menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="page-title-wrap">
+            <span class="page-eyebrow">Staff</span>
+            <div class="page-title">Manage Menu</div>
+          </div>
+        </div>
+        <div class="header-right">
+          <span class="header-date" data-header-date></span>
+          <div class="header-avatar" data-user-avatar>U</div>
+        </div>
+      </header>
+
+      <main class="page-content">
+        <div class="page-lead">
+          <div>
+            <span class="eyebrow muted-eyebrow">Staff tools</span>
+            <h1>Menu inventory</h1>
+            <p>Add items, adjust prices and control what students can pre-order.</p>
+          </div>
+          <div class="lead-side">
+            <a class="btn btn-secondary lead-action" href="/canteen/scanner.html">Open scanner</a>
+          </div>
+        </div>
+
+        <div class="flow-grid wide-aside">
+          <section class="section-panel">
+            <div class="section-head">
+              <div>
+                <span class="eyebrow">Editor</span>
+                <h2 id="formTitle">Add menu item</h2>
+                <p id="formSubtitle">Create a new item for the canteen menu.</p>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label" for="itemName">Item name</label>
+                <input id="itemName" class="input" placeholder="e.g. Masala Dosa">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="itemPrice">Price (₹)</label>
+                <input id="itemPrice" class="input" type="number" min="0" step="1" placeholder="0">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label" for="itemCategory">Category</label>
+                <select id="itemCategory" class="input">
+                  <option value="Food & Meals">Food &amp; Meals</option>
+                  <option value="Snacks & Beverages">Snacks &amp; Beverages</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="itemStock">Available quantity</label>
+                <input id="itemStock" class="input" type="number" min="0" step="1" value="15" placeholder="Leave blank for no limit">
+                <div class="input-hint">Leave blank for no stock limit. Use 0 to mark as sold out.</div>
+              </div>
+            </div>
+
+            <div id="formError" class="error" role="alert" aria-live="polite"></div>
+            <div id="formSuccess" class="success" aria-live="polite"></div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button class="btn" id="saveBtn" type="button">Add item</button>
+              <button class="btn btn-secondary" id="cancelBtn" type="button" style="display:none;">Cancel edit</button>
+            </div>
+          </section>
+
+          <section class="section-panel">
+            <div class="section-head">
+              <div>
+                <span class="eyebrow">Catalogue</span>
+                <h2>Current menu items</h2>
+                <p>All items, including sold-out ones.</p>
+              </div>
+              <span class="badge badge-neutral" id="itemCount">0 items</span>
+            </div>
+            <div id="menuList" class="menu-manage-list">
+              <p class="muted loading-text">Loading menu...</p>
+            </div>
+          </section>
+        </div>
+      </main>
     </div>
-    <div class="card"><h2>Current Menu</h2><div id="menuList">Loading...</div></div>
   </div>
+
   <script src="/shared/auth.js"></script>
   <script>
     Kahe.requireLogin();
+    Kahe.initShell('manage-menu');
+
     const user = Kahe.getUser();
     if (!user || !['staff', 'admin'].includes(user.role)) {
-      document.body.innerHTML = '<div class="container"><div class="card error">Staff access only.</div></div>';
+      document.querySelector('.page-content').innerHTML = '<div class="card"><div class="notice notice-danger">Staff access only. Please sign in with a staff or admin account.</div></div>';
       throw new Error('unauthorized');
     }
+
     function escapeHtml(value) {
-      return String(value).replace(/[&<>'"]/g, character => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
-      }[character]));
+      return Kahe.escapeHtml(value);
     }
+
     let items = [];
     let editingId = null;
-    const fields = { name: document.getElementById('itemName'), price: document.getElementById('itemPrice'), category: document.getElementById('itemCategory'), stock: document.getElementById('itemStock') };
+    const fields = {
+      name: document.getElementById('itemName'),
+      price: document.getElementById('itemPrice'),
+      category: document.getElementById('itemCategory'),
+      stock: document.getElementById('itemStock')
+    };
+
     function resetForm() {
-      editingId = null; fields.name.value = ''; fields.price.value = ''; fields.category.value = 'Food & Meals'; fields.stock.value = '15';
-      document.getElementById('formTitle').textContent = 'Add Menu Item'; document.getElementById('saveBtn').textContent = 'Add Item'; document.getElementById('cancelBtn').style.display = 'none';
+      editingId = null;
+      fields.name.value = '';
+      fields.price.value = '';
+      fields.category.value = 'Food & Meals';
+      fields.stock.value = '15';
+      document.getElementById('formTitle').textContent = 'Add menu item';
+      document.getElementById('formSubtitle').textContent = 'Create a new item for the canteen menu.';
+      document.getElementById('saveBtn').textContent = 'Add item';
+      document.getElementById('cancelBtn').style.display = 'none';
+      document.getElementById('formError').textContent = '';
     }
+
     function render() {
-      document.getElementById('menuList').innerHTML = items.map(item => `<div class="staff-order"><div class="staff-order-main"><strong>${escapeHtml(item.name)}</strong><span class="muted">${escapeHtml(item.category)} · ₹${escapeHtml(item.price)}</span><span class="muted">${item.stock_quantity === null ? 'No stock limit' : `Available: ${escapeHtml(item.stock_quantity)}`}</span></div><button class="btn secondary edit-item" data-id="${item.id}">Edit</button></div>`).join('') || '<p class="muted">No menu items yet.</p>';
-      document.querySelectorAll('.edit-item').forEach(button => button.addEventListener('click', () => {
-        const item = items.find(menuItem => menuItem.id === Number(button.dataset.id));
-        editingId = item.id; fields.name.value = item.name; fields.price.value = item.price; fields.category.value = item.category; fields.stock.value = item.stock_quantity ?? '';
-        document.getElementById('formTitle').textContent = `Edit ${item.name}`; document.getElementById('saveBtn').textContent = 'Save Changes'; document.getElementById('cancelBtn').style.display = 'inline-flex'; window.scrollTo({ top: 0, behavior: 'smooth' });
-      }));
+      const list = document.getElementById('menuList');
+      document.getElementById('itemCount').textContent = `${items.length} item${items.length === 1 ? '' : 's'}`;
+
+      if (!items.length) {
+        list.innerHTML = '<p class="muted" style="padding:10px 0;">No menu items yet.</p>';
+        return;
+      }
+
+      list.innerHTML = items.map(item => {
+        const hasLimit = item.stock_quantity !== null && item.stock_quantity !== undefined;
+        const stockNum = hasLimit ? Number(item.stock_quantity) : null;
+        let stockLabel = 'No stock limit';
+        let stockBadge = '<span class="badge badge-neutral">No limit</span>';
+        if (hasLimit) {
+          if (stockNum <= 0) {
+            stockLabel = 'Sold out';
+            stockBadge = '<span class="badge badge-cancelled">Sold out</span>';
+          } else if (stockNum <= 5) {
+            stockLabel = `${stockNum} left`;
+            stockBadge = `<span class="badge badge-pending">${escapeHtml(stockNum)} left</span>`;
+          } else {
+            stockLabel = `${stockNum} available`;
+            stockBadge = `<span class="badge badge-picked_up">${escapeHtml(stockNum)} available</span>`;
+          }
+        }
+
+        return `
+          <div class="manage-item">
+            <div style="min-width:0; flex:1;">
+              <div class="manage-item-name">${escapeHtml(item.name)}</div>
+              <div class="manage-item-meta">
+                <span>${escapeHtml(item.category)}</span>
+                <span style="margin:0 6px; color:#c2cad5;">•</span>
+                <span>₹${escapeHtml(item.price)}</span>
+                <span style="margin:0 6px; color:#c2cad5;">•</span>
+                <span>${escapeHtml(stockLabel)}</span>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:10px; flex-shrink:0;">
+              ${stockBadge}
+              <button class="btn btn-secondary btn-sm edit-item" data-id="${item.id}" type="button">Edit</button>
+            </div>
+          </div>`;
+      }).join('');
+
+      list.querySelectorAll('.edit-item').forEach(button => {
+        button.addEventListener('click', () => {
+          const item = items.find(menuItem => String(menuItem.id) === String(button.dataset.id));
+          if (!item) return;
+          editingId = item.id;
+          fields.name.value = item.name;
+          fields.price.value = item.price;
+          fields.category.value = item.category;
+          fields.stock.value = item.stock_quantity ?? '';
+          document.getElementById('formTitle').textContent = `Edit: ${item.name}`;
+          document.getElementById('formSubtitle').textContent = 'Update the details and save your changes.';
+          document.getElementById('saveBtn').textContent = 'Save changes';
+          document.getElementById('cancelBtn').style.display = 'inline-flex';
+          document.getElementById('formError').textContent = '';
+          document.getElementById('formSuccess').textContent = '';
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          fields.name.focus();
+        });
+      });
     }
-    async function load() { const data = await Kahe.api('/api/canteen/staff/menu'); items = data.items; render(); }
+
+    async function load() {
+      const data = await Kahe.api('/api/canteen/staff/menu');
+      items = data.items || [];
+      render();
+    }
+
     document.getElementById('saveBtn').addEventListener('click', async () => {
-      const error = document.getElementById('formError'); error.textContent = '';
-      const body = JSON.stringify({ name: fields.name.value, price: fields.price.value, category: fields.category.value, stockQuantity: fields.stock.value });
-      try { await Kahe.api(editingId ? `/api/canteen/staff/menu/${editingId}` : '/api/canteen/staff/menu', { method: editingId ? 'PATCH' : 'POST', body }); resetForm(); load(); } catch (err) { error.textContent = err.message; }
+      const errorEl = document.getElementById('formError');
+      const successEl = document.getElementById('formSuccess');
+      const saveBtn = document.getElementById('saveBtn');
+      errorEl.textContent = '';
+      successEl.textContent = '';
+
+      const name = fields.name.value.trim();
+      const price = fields.price.value;
+      const category = fields.category.value;
+      const stockQuantity = fields.stock.value;
+
+      if (!name) {
+        errorEl.textContent = 'Item name is required.';
+        return;
+      }
+      if (price === '' || Number(price) < 0) {
+        errorEl.textContent = 'Please enter a valid price.';
+        return;
+      }
+
+      const body = JSON.stringify({ name, price, category, stockQuantity });
+      saveBtn.disabled = true;
+      saveBtn.textContent = editingId ? 'Saving...' : 'Adding...';
+
+      try {
+        await Kahe.api(editingId ? `/api/canteen/staff/menu/${editingId}` : '/api/canteen/staff/menu', {
+          method: editingId ? 'PATCH' : 'POST',
+          body
+        });
+        const wasEditing = !!editingId;
+        resetForm();
+        successEl.textContent = wasEditing ? 'Menu item updated.' : 'Menu item added.';
+        await load();
+      } catch (err) {
+        errorEl.textContent = err.message;
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = editingId ? 'Save changes' : 'Add item';
+      }
     });
-    document.getElementById('cancelBtn').addEventListener('click', resetForm);
-    fields.category.addEventListener('change', () => { if (!editingId) fields.stock.value = fields.category.value === 'Food & Meals' ? '15' : ''; });
+
+    document.getElementById('cancelBtn').addEventListener('click', () => {
+      resetForm();
+      document.getElementById('formSuccess').textContent = '';
+    });
+
+    fields.category.addEventListener('change', () => {
+      if (!editingId) fields.stock.value = fields.category.value === 'Food & Meals' ? '15' : '';
+    });
+
     load().catch(err => {
-      const errorEl = document.createElement('p');
-      errorEl.className = 'error';
-      errorEl.textContent = err.message;
-      document.getElementById('menuList').replaceChildren(errorEl);
+      document.getElementById('menuList').innerHTML = `<p class="error">${escapeHtml(err.message)}</p>`;
     });
   </script>
 </body>

@@ -1,39 +1,146 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Login - KAMPUS</title>
-<link rel="stylesheet" href="/shared/style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <title>Sign in - KAMPUS</title>
+  <meta name="description" content="Sign in to KAMPUS, your campus platform for canteen orders, announcements, bus tracking and student services.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="/shared/style.css">
 </head>
-<body>
-  <div class="topbar">
-    <span class="brand">KAMPUS</span>
+<body class="login-page">
+  <div class="login-top">
+    <div class="login-brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+          <polyline points="9 22 9 12 15 12 15 22"/>
+        </svg>
+      </div>
+      <span class="brand-name">KAMPUS</span>
+    </div>
+    <span class="login-brand-sub">Your campus, one platform</span>
   </div>
-  <div class="container">
-    <div class="card">
-      <h1>Login</h1>
-      <input id="email" type="email" placeholder="you@college.edu">
-      <input id="password" type="password" placeholder="Password">
-      <div id="error" class="error"></div>
-      <button class="btn" id="loginBtn" style="width:100%">Login</button>
-      <p class="muted" style="margin-top:14px">
-        Demo accounts (password: <code>password123</code>):<br>
-        student@college.edu (student)<br>
-        staff@college.edu (staff / scanner access)<br>
-        admin@college.edu (admin)
-      </p>
+
+  <div class="login-wrap">
+    <div class="login-card">
+      <div class="login-showcase">
+        <span class="login-eyebrow">Campus platform</span>
+        <h1>Everything on campus, in one place.</h1>
+        <p>KAMPUS brings your daily campus services together &mdash; from canteen pre-orders to announcements, bus tracking and student information.</p>
+
+        <div class="login-features">
+          <div class="login-feature">
+            <div class="login-feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>
+            </div>
+            <div class="login-feature-text">
+              <h3>Pre-order from the canteen</h3>
+              <p>Place your order ahead and pick it up with a QR code.</p>
+            </div>
+          </div>
+          <div class="login-feature">
+            <div class="login-feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg>
+            </div>
+            <div class="login-feature-text">
+              <h3>Stay informed</h3>
+              <p>Get campus announcements and updates in one feed.</p>
+            </div>
+          </div>
+          <div class="login-feature">
+            <div class="login-feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            </div>
+            <div class="login-feature-text">
+              <h3>Track buses &amp; student info</h3>
+              <p>Check bus schedules and your academic status anytime.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="login-form-side">
+        <div class="login-form-header">
+          <h2>Welcome back</h2>
+          <p>Sign in with your college account to continue.</p>
+        </div>
+
+        <form class="login-form" id="loginForm" novalidate>
+          <div class="form-group">
+            <label class="form-label" for="email">Email address</label>
+            <input id="email" type="email" class="input" placeholder="you@college.edu" autocomplete="email" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="password">Password</label>
+            <input id="password" type="password" class="input" placeholder="Enter your password" autocomplete="current-password" required>
+          </div>
+          <div id="error" class="error" role="alert" aria-live="polite"></div>
+          <button type="submit" class="btn login-submit" id="loginBtn">Sign in</button>
+        </form>
+
+        <div class="login-divider"><span>Demo accounts</span></div>
+
+        <div class="demo-accounts" aria-label="Demo accounts">
+          <button type="button" class="demo-account" data-email="student@college.edu" data-password="password123">
+            <span class="demo-account-role">Student</span>
+            <span class="demo-account-email">student@college.edu</span>
+            <span class="demo-account-hint">Use</span>
+          </button>
+          <button type="button" class="demo-account" data-email="staff@college.edu" data-password="password123">
+            <span class="demo-account-role">Staff</span>
+            <span class="demo-account-email">staff@college.edu</span>
+            <span class="demo-account-hint">Use</span>
+          </button>
+          <button type="button" class="demo-account" data-email="admin@college.edu" data-password="password123">
+            <span class="demo-account-role">Admin</span>
+            <span class="demo-account-email">admin@college.edu</span>
+            <span class="demo-account-hint">Use</span>
+          </button>
+        </div>
+
+        <p class="login-footer-note">Demo password for all accounts: <code>password123</code></p>
+      </div>
     </div>
   </div>
 
   <script src="/shared/auth.js"></script>
   <script>
-    document.getElementById('loginBtn').addEventListener('click', async () => {
-      const email = document.getElementById('email').value.trim();
-      const password = document.getElementById('password').value;
-      const errorEl = document.getElementById('error');
+    // If already logged in, go to dashboard.
+    if (Kahe.getToken()) {
+      window.location.href = '/index.html';
+    }
+
+    const form = document.getElementById('loginForm');
+    const emailEl = document.getElementById('email');
+    const passwordEl = document.getElementById('password');
+    const errorEl = document.getElementById('error');
+    const loginBtn = document.getElementById('loginBtn');
+
+    document.querySelectorAll('.demo-account').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        emailEl.value = btn.dataset.email;
+        passwordEl.value = btn.dataset.password;
+        errorEl.textContent = '';
+        passwordEl.focus();
+      });
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = emailEl.value.trim();
+      const password = passwordEl.value;
       errorEl.textContent = '';
 
+      if (!email || !password) {
+        errorEl.textContent = 'Please enter your email and password.';
+        return;
+      }
+
+      loginBtn.disabled = true;
+      loginBtn.textContent = 'Signing in...';
       try {
         const data = await Kahe.api('/api/auth/login', {
           method: 'POST',
@@ -43,7 +150,9 @@
         Kahe.setUser(data.user);
         window.location.href = '/index.html';
       } catch (err) {
-        errorEl.textContent = err.message;
+        errorEl.textContent = err.message || 'Unable to sign in. Please try again.';
+        loginBtn.disabled = false;
+        loginBtn.textContent = 'Sign in';
       }
     });
   </script>

@@ -1,181 +1,149 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Bus Tracking - KAMPUS</title>
-<link rel="stylesheet" href="/shared/style.css">
-<style>
-  body.bus-page { background: #f4f8fd; color: #172033; }
-  .bus-topbar {
-    background: linear-gradient(115deg, #123a77, #2563eb 58%, #1d78ad);
-    padding: 14px 16px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  .bus-topbar a { color: #f2f3f7; text-decoration: none; font-size: 1.2rem; }
-  .bus-topbar .title { font-weight: 700; font-size: 1.05rem; }
-  .bus-topbar .subtitle { font-size: 0.75rem; color: #dbeafe; }
-
-  .bus-select-row {
-    display: flex;
-    gap: 8px;
-    padding: 12px 16px;
-    overflow-x: auto;
-  }
-  .bus-chip {
-    border: 1px solid #dce5f1;
-    background: #ffffff;
-    color: #38506f;
-    border-radius: 999px;
-    padding: 8px 18px;
-    font-weight: 700;
-    font-size: 0.9rem;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  .bus-chip.active {
-    background: #2563eb;
-    border-color: #2563eb;
-    color: white;
-  }
-
-  .timeline-wrap { padding: 4px 16px 100px 16px; }
-
-  .stop-row {
-    position: relative;
-    display: flex;
-    align-items: flex-start;
-    padding-left: 26px;
-    min-height: 72px;
-  }
-  .stop-row .track-line {
-    position: absolute;
-    left: 6px;
-    top: 0;
-    bottom: 0;
-    width: 3px;
-    background: #dbe5f1;
-  }
-  .stop-row:first-child .track-line { top: 10px; }
-  .stop-row:last-child .track-line { bottom: calc(100% - 10px); }
-
-  .stop-dot {
-    position: absolute;
-    left: 0;
-    top: 6px;
-    width: 15px;
-    height: 15px;
-    border-radius: 50%;
-    background: #f4f8fd;
-    border: 3px solid #cbd8e8;
-    z-index: 2;
-  }
-  .stop-dot.passed { border-color: #2563eb; background: #2563eb; }
-  .stop-dot.final.passed { border-color: #16a34a; background: #16a34a; }
-  .stop-dot.current {
-    border-color: #f59e0b;
-    background: #f59e0b;
-    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.25);
-  }
-
-  .stop-main {
-    flex: 1;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    padding-bottom: 18px;
-    border-bottom: 1px solid #e0e8f2;
-  }
-  .stop-info { padding-left: 12px; }
-  .stop-name { font-weight: 600; font-size: 0.95rem; font-style: italic; }
-  .stop-meta { font-size: 0.78rem; color: #71809a; margin-top: 2px; }
-
-  .stop-times { text-align: right; padding-left: 8px; }
-  .stop-time-sched { font-weight: 700; font-size: 0.9rem; color: #273c59; }
-  .stop-time-live { font-size: 0.85rem; color: #f26b5c; margin-top: 2px; }
-
-  .bus-live-badge {
-    position: absolute;
-    left: -6px;
-    font-size: 1.1rem;
-    z-index: 3;
-  }
-
-  .status-footer {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    background: rgba(255,255,255,.96);
-    padding: 14px 20px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-top: 1px solid #dce5f1;
-    box-shadow: 0 -5px 18px rgba(25, 61, 112, .08);
-  }
-  .status-footer .loc { color: #f26b5c; font-weight: 700; font-size: 0.95rem; }
-  .status-footer .updated { color: #71809a; font-size: 0.75rem; margin-top: 2px; }
-  .refresh-btn {
-    background: #e7eff9;
-    border: none;
-    color: #2563eb;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    font-size: 1.1rem;
-    cursor: pointer;
-  }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <title>Bus Tracking - KAMPUS</title>
+  <meta name="description" content="Track campus bus routes, stops and estimated arrival times.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="/shared/style.css">
 </head>
-<body class="bus-page">
-  <div class="bus-topbar">
-    <a href="/index.html">&larr;</a>
-    <div>
-      <div class="title" id="routeTitle">Bus Tracking</div>
-      <div class="subtitle" id="routeSubtitle">Loading...</div>
+<body>
+  <div class="app-shell">
+    <div class="sidebar-overlay"></div>
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        </div>
+        <div>
+          <span class="brand-name">KAMPUS</span>
+          <span class="brand-tag">Campus Platform</span>
+        </div>
+      </div>
+      <div class="sidebar-section-label">Main</div>
+      <nav class="sidebar-nav" aria-label="Main navigation">
+        <a class="nav-item" href="/index.html" data-nav="dashboard"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg><span>Dashboard</span></a>
+        <a class="nav-item" href="/canteen/menu.html" data-nav="canteen" data-student-only><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg><span>Canteen</span></a>
+        <a class="nav-item" href="/canteen/orders.html" data-nav="orders" data-student-only><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg><span>My Orders</span></a>
+        <a class="nav-item" href="/announcements/index.html" data-nav="announcements"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 17H2a3 3 0 0 0 3-3V9a7 7 0 0 1 14 0v5a3 3 0 0 0 3 3zm-8.27 4a2 2 0 0 1-3.46 0"/></svg><span>Announcements</span></a>
+        <a class="nav-item" href="/bus/index.html" data-nav="bus"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="14" rx="2"/><path d="M3 10h18"/><line x1="7" y1="21" x2="7" y2="17"/><line x1="17" y1="21" x2="17" y2="17"/><circle cx="7.5" cy="14" r="1"/><circle cx="16.5" cy="14" r="1"/></svg><span>Bus Tracking</span></a>
+        <a class="nav-item" href="/student/index.html" data-nav="student" data-student-only><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Student Status</span></a>
+      </nav>
+      <div class="sidebar-section-label" data-staff-only>Staff</div>
+      <nav class="sidebar-nav" aria-label="Staff navigation" data-staff-only>
+        <a class="nav-item" href="/canteen/scanner.html" data-nav="scanner"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg><span>Pickup Scanner</span></a>
+        <a class="nav-item" href="/canteen/manage-menu.html" data-nav="manage-menu"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg><span>Manage Menu</span></a>
+      </nav>
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-user">
+        <div class="user-avatar" data-user-avatar>U</div>
+        <div class="user-meta">
+          <span class="user-name" data-user-name>User</span>
+          <span class="user-role" data-user-role>student</span>
+        </div>
+      </div>
+      <button class="sidebar-logout" data-logout><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>Sign out</span></button>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="page-header">
+        <div class="page-header-left">
+          <button class="mobile-menu-btn" data-menu-toggle aria-label="Open menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="page-title-wrap">
+            <span class="page-eyebrow">Campus</span>
+            <div class="page-title">Bus Tracking</div>
+          </div>
+        </div>
+        <div class="header-right">
+          <span class="header-date" data-header-date></span>
+          <div class="header-avatar" data-user-avatar>U</div>
+        </div>
+      </header>
+
+      <main class="page-content">
+        <div class="page-lead">
+          <div>
+            <span class="eyebrow muted-eyebrow">Campus transport</span>
+            <h1>Bus tracking</h1>
+            <p>Route schedules, stop times and estimated arrivals. Positions are simulated for this demo.</p>
+          </div>
+          <div class="lead-side">
+            <button class="btn btn-secondary lead-action" id="refreshBtn" type="button">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+              <span>Refresh</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="transit-layout">
+          <aside class="route-rail" aria-label="Bus routes">
+            <div class="section-head">
+              <div>
+                <span class="eyebrow">Routes</span>
+                <h2>Available buses</h2>
+                <p>Select a bus for its schedule.</p>
+              </div>
+            </div>
+            <div id="busList" class="bus-list">
+              <p class="muted loading-text">Loading buses...</p>
+            </div>
+          </aside>
+
+          <section class="route-detail">
+            <div id="busDetail">
+              <p class="muted loading-text">Select a route to see details.</p>
+            </div>
+          </section>
+        </div>
+      </main>
     </div>
-  </div>
-
-  <div class="bus-select-row" id="busSelectRow"></div>
-
-  <div class="timeline-wrap" id="timeline"></div>
-
-  <div class="status-footer">
-    <div>
-      <div class="loc" id="footerLoc">—</div>
-      <div class="updated" id="footerUpdated">—</div>
-    </div>
-    <button class="refresh-btn" id="refreshBtn">&#8635;</button>
   </div>
 
   <script src="/shared/auth.js"></script>
   <script>
     Kahe.requireLogin();
+    Kahe.initShell('bus');
 
     function escapeHtml(value) {
-      return String(value).replace(/[&<>'"]/g, character => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
-      }[character]));
+      return Kahe.escapeHtml(value);
     }
 
     let buses = [];
     let selectedId = null;
     let lastUpdatedAt = null;
 
-    function renderSelector() {
-      const row = document.getElementById('busSelectRow');
-      row.innerHTML = buses.map(b => `
-        <button class="bus-chip ${b.id === selectedId ? 'active' : ''}" data-id="${b.id}">
-          ${escapeHtml(b.busNumber)}
-        </button>
-      `).join('');
-      row.querySelectorAll('.bus-chip').forEach(btn => {
+    function renderBusList() {
+      const list = document.getElementById('busList');
+      if (!buses.length) {
+        list.innerHTML = '<p class="muted">No buses available.</p>';
+        return;
+      }
+      list.innerHTML = buses.map(bus => {
+        const active = bus.id === selectedId;
+        const delayed = Number(bus.delayMinutes) > 0;
+        const statusClass = delayed ? 'delayed' : '';
+        const statusText = delayed ? `Delayed ${bus.delayMinutes} min` : 'On schedule';
+        return `
+          <button class="bus-item ${active ? 'active' : ''}" data-id="${bus.id}" aria-pressed="${active ? 'true' : 'false'}">
+            <div class="bus-item-top">
+              <span class="bus-item-number">${escapeHtml(bus.busNumber)}</span>
+              ${delayed ? '<span class="badge badge-pending">Delayed</span>' : '<span class="badge badge-picked_up">On time</span>'}
+            </div>
+            <div class="bus-item-route">${escapeHtml(bus.routeName)}</div>
+            <div class="bus-item-status ${statusClass}">${escapeHtml(statusText)}</div>
+          </button>
+        `;
+      }).join('');
+
+      list.querySelectorAll('.bus-item').forEach(btn => {
         btn.addEventListener('click', () => {
           selectedId = Number(btn.dataset.id);
-          renderSelector();
+          renderBusList();
           renderDetail();
         });
       });
@@ -183,70 +151,127 @@
 
     function renderDetail() {
       const bus = buses.find(b => b.id === selectedId);
-      if (!bus) return;
+      const container = document.getElementById('busDetail');
+      if (!bus) {
+        container.innerHTML = '<p class="muted">Select a route to see details.</p>';
+        return;
+      }
 
-      document.getElementById('routeTitle').textContent = `${bus.busNumber} - ${bus.routeName}`;
-      document.getElementById('routeSubtitle').textContent =
-        bus.delayMinutes > 0 ? `Running ~${bus.delayMinutes} min behind schedule` : 'On schedule';
-      // textContent above is safe; the template strings below are escaped.
-
+      const delayed = Number(bus.delayMinutes) > 0;
       const maxIndex = bus.stops.length - 1;
-      const timeline = document.getElementById('timeline');
-      timeline.innerHTML = bus.stops.map((stop, idx) => {
-        const isFinal = idx === maxIndex;
-        const isCurrent = idx === bus.currentStopIndex && bus.position < maxIndex;
-        return `
-          <div class="stop-row">
-            <div class="track-line"></div>
-            <div class="stop-dot ${stop.passed ? 'passed' : ''} ${isFinal ? 'final' : ''} ${isCurrent ? 'current' : ''}"></div>
-            ${isCurrent ? '<div class="bus-live-badge">🚌</div>' : ''}
-            <div class="stop-main">
-              <div class="stop-info">
-                <div class="stop-name">${escapeHtml(stop.stopName)}</div>
-                <div class="stop-meta">${escapeHtml(stop.distanceKm)} km</div>
-              </div>
-              <div class="stop-times">
-                <div class="stop-time-sched">${escapeHtml(stop.scheduledTime)}</div>
-                <div class="stop-time-live">${escapeHtml(stop.liveTime)}</div>
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('');
+      const nextStop = bus.stops[Math.min(bus.currentStopIndex + 1, maxIndex)];
+      const nextStopName = bus.position >= maxIndex - 0.02 ? 'Final stop reached' : (nextStop ? nextStop.stopName : '—');
 
-      document.getElementById('footerLoc').textContent = bus.status; // textContent is safe
+      container.innerHTML = `
+        <div class="bus-detail-header">
+          <div>
+            <h2 style="font-size:1.4rem; margin-bottom:4px;">${escapeHtml(bus.busNumber)}</h2>
+            <div class="bus-route-name">${escapeHtml(bus.routeName)}</div>
+          </div>
+          <div class="bus-status-pill ${delayed ? 'delayed' : ''}">
+            <span class="dot" aria-hidden="true"></span>
+            <span>${escapeHtml(bus.status)}</span>
+          </div>
+        </div>
+
+        <div class="bus-meta-strip">
+          <div class="bus-meta-item">
+            <span class="bus-meta-label">Next stop</span>
+            <span class="bus-meta-value">${escapeHtml(nextStopName)}</span>
+          </div>
+          <div class="bus-meta-item">
+            <span class="bus-meta-label">ETA to campus</span>
+            <span class="bus-meta-value">${bus.etaMinutes} min</span>
+          </div>
+          <div class="bus-meta-item">
+            <span class="bus-meta-label">Schedule status</span>
+            <span class="bus-meta-value">${delayed ? `+${escapeHtml(bus.delayMinutes)} min delay` : 'On time'}</span>
+          </div>
+        </div>
+
+        <div class="panel-header" style="margin-bottom:10px;">
+          <div>
+            <h2 style="font-size:1rem;">Route timeline</h2>
+            <p>Scheduled and estimated times for each stop.</p>
+          </div>
+          <span class="muted small" id="lastUpdated">—</span>
+        </div>
+
+        <div class="route-timeline" aria-label="Bus route timeline">
+          ${bus.stops.map((stop, idx) => {
+            const isLast = idx === maxIndex;
+            const isCurrent = idx === bus.currentStopIndex && bus.position < maxIndex - 0.02;
+            const passed = !!stop.passed;
+            const dotClass = [
+              'timeline-dot',
+              passed ? 'passed' : '',
+              isCurrent ? 'current' : '',
+              isLast ? 'end' : ''
+            ].filter(Boolean).join(' ');
+            const lineClass = ['timeline-line', passed && !isLast ? 'passed' : ''].filter(Boolean).join(' ');
+            const timeSubClass = delayed ? 'timeline-time-sub' : 'timeline-time-sub on-time';
+            const timeSubText = delayed ? `Est. ${escapeHtml(stop.liveTime)}` : 'On time';
+
+            return `
+              <div class="timeline-stop">
+                <div class="timeline-marker">
+                  <div class="${dotClass}" aria-hidden="true"></div>
+                  ${!isLast ? `<div class="${lineClass}" aria-hidden="true"></div>` : ''}
+                </div>
+                <div class="timeline-content">
+                  <div>
+                    <div class="timeline-stop-name ${isCurrent ? 'current' : ''}">${escapeHtml(stop.stopName)}${isCurrent ? ' <span style="font-size:0.75rem; font-weight:600; color:#b86f00;">(Current)</span>' : ''}</div>
+                    <div class="timeline-stop-meta">${escapeHtml(stop.distanceKm)} km from start</div>
+                  </div>
+                  <div class="timeline-times">
+                    <div class="timeline-time-main">${escapeHtml(stop.scheduledTime)}</div>
+                    <div class="${timeSubClass}">${timeSubText}</div>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+      renderUpdatedAgo();
     }
 
     function renderUpdatedAgo() {
-      if (!lastUpdatedAt) return;
-      const secs = Math.round((Date.now() - lastUpdatedAt) / 1000);
-      const label = secs < 5 ? 'just now' : `Updated ${secs}s ago`;
-      document.getElementById('footerUpdated').textContent = label;
+      const el = document.getElementById('lastUpdated');
+      if (!el || !lastUpdatedAt) return;
+      const secs = Math.max(0, Math.round((Date.now() - lastUpdatedAt) / 1000));
+      const label = secs < 5 ? 'Updated just now' : `Updated ${secs}s ago`;
+      el.textContent = label;
     }
 
     async function load() {
       try {
         const data = await Kahe.api('/api/bus');
-        buses = data.buses;
+        buses = data.buses || [];
         if (selectedId === null && buses.length > 0) {
           selectedId = buses[0].id;
         }
+        // If selected bus disappeared (unlikely), fallback
+        if (selectedId !== null && !buses.find(b => b.id === selectedId) && buses.length > 0) {
+          selectedId = buses[0].id;
+        }
         lastUpdatedAt = Date.now();
-        renderSelector();
+        renderBusList();
         renderDetail();
-        renderUpdatedAgo();
       } catch (err) {
-        const errorEl = document.createElement('span');
-        errorEl.className = 'error';
-        errorEl.textContent = err.message;
-        document.getElementById('timeline').replaceChildren(errorEl);
+        document.getElementById('busList').innerHTML = `<p class="error">${escapeHtml(err.message)}</p>`;
+        document.getElementById('busDetail').innerHTML = `<p class="error">${escapeHtml(err.message)}</p>`;
       }
     }
 
-    document.getElementById('refreshBtn').addEventListener('click', load);
+    document.getElementById('refreshBtn').addEventListener('click', () => {
+      const btn = document.getElementById('refreshBtn');
+      btn.disabled = true;
+      load().finally(() => { btn.disabled = false; });
+    });
 
     load();
-    setInterval(load, 5000);
+    setInterval(load, 10000);
     setInterval(renderUpdatedAgo, 1000);
   </script>
 </body>

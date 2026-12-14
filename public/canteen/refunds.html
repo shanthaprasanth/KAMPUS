@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Refunds - KAMPUS</title>
+<link rel="stylesheet" href="/shared/style.css">
+</head>
+<body>
+  <div class="topbar">
+    <a class="brand" href="/index.html">KAMPUS</a>
+    <span class="nav">Refunds</span>
+  </div>
+  <div class="container">
+    <div class="section-heading">
+      <div>
+        <h1>Refunds</h1>
+        <p class="muted">Requests you submitted and automatic refunds for orders that were not picked up.</p>
+      </div>
+      <a class="btn secondary refresh-orders" href="/canteen/orders.html">My orders</a>
+    </div>
+    <div id="refundsList">Loading...</div>
+  </div>
+
+  <script src="/shared/auth.js"></script>
+  <script src="/shared/nav.js"></script>
+  <script>
+    Kahe.requireLogin();
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>'"]/g, character => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+      }[character]));
+    }
+
+    function formatDate(value) {
+      if (!value) return '';
+      const date = new Date(String(value).replace(' ', 'T'));
+      return Number.isFinite(date.getTime())
+        ? date.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+        : escapeHtml(value);
+    }
+
+    async function load() {
+      const el = document.getElementById('refundsList');
+      try {
+        const { refunds } = await Kahe.api('/api/canteen/my/refunds');
+        if (refunds.length === 0) {
+          el.innerHTML = `
+            <div class="card">
+              <p class="muted">No refunds yet.</p>
+              <p class="muted">If an order is cancelled or expires before pickup, the refund is recorded here automatically. You can also request one from My Orders.</p>
+              <a class="btn" href="/canteen/orders.html">Go to my orders</a>
+            </div>`;
+          return;
+        }
+
+        el.innerHTML = refunds.map(refund => `
+          <div class="card">
+            <div class="section-heading">
+              <div>
+                <h2>Order #${escapeHtml(refund.orderId)}</h2>
+                <p class="muted">Requested ${formatDate(refund.createdAt)}</p>
+              </div>
+              <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;">
+                <span class="stat-value">₹${escapeHtml(refund.amount)}</span>
+                <span class="refund-chip ${escapeHtml(refund.status)}">${escapeHtml(refund.status)}</span>
+              </div>
+            </div>
+            <p><strong>Reason:</strong> ${escapeHtml(refund.reason)}</p>
+            ${refund.note ? `<p class="refund-note">${escapeHtml(refund.note)}</p>` : ''}
+            <p class="muted" style="margin-top:10px;">
+              ${refund.resolvedAt ? `Resolved ${formatDate(refund.resolvedAt)}${refund.resolvedBy && refund.resolvedBy !== 'auto' ? ' by staff' : ' automatically'}.` : 'Waiting for staff review.'}
+            </p>
+          </div>
+        `).join('');
+      } catch (err) {
+        const errorEl = document.createElement('span');
+        errorEl.className = 'error';
+        errorEl.textContent = err.message;
+        el.replaceChildren(errorEl);
+      }
+    }
+
+    load();
+    setInterval(load, 15000);
+  </script>
+</body>
+</html>

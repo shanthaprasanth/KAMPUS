@@ -3,26 +3,30 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>My Orders -KAMPUS</title>
+<title>My Orders - KAMPUS</title>
 <link rel="stylesheet" href="/shared/style.css">
 </head>
 <body>
   <div class="topbar">
-    <a href="/index.html">&larr; KAMPUS</a>
-    <span>My Orders</span>
+    <a class="brand" href="/index.html">KAMPUS</a>
+    <span class="nav">Orders</span>
   </div>
   <div class="container">
     <div class="section-heading">
       <div>
         <h1>My Orders</h1>
-        <p class="muted">Everything you have ordered. Cancel an order any time before it is picked up.</p>
+        <p class="muted">Track your food orders and request a refund if something goes wrong.</p>
       </div>
       <a class="btn secondary refresh-orders" href="/canteen/menu.html">Order more</a>
+    </div>
+    <div class="action-row" style="margin:0 0 14px;">
+      <a class="text-link" href="/canteen/refunds.html">View refund history →</a>
     </div>
     <div id="ordersList">Loading...</div>
   </div>
 
   <script src="/shared/auth.js"></script>
+  <script src="/shared/nav.js"></script>
   <script>
     Kahe.requireLogin();
 
@@ -39,6 +43,8 @@
         ? date.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
         : escapeHtml(value);
     }
+
+    const reasons = ['Wrong item', 'Food quality issue', 'Changed my mind', 'Order not received', 'Other'];
 
     function render(orders) {
       const list = document.getElementById('ordersList');
@@ -58,33 +64,81 @@
         if (order.picked_up_at) details.push(`Picked up: ${formatDate(order.picked_up_at)}`);
         if (order.cancelled_at) details.push(`Cancelled: ${formatDate(order.cancelled_at)}`);
 
-        const canCancel = order.status === 'pending' || order.status === 'paid';
-        const actions = [
-          order.status === 'paid'
-            ? `<a class="btn secondary" href="/canteen/checkout.html?orderId=${order.id}">View QR</a>`
-            : '',
-          canCancel
-            ? `<button class="btn danger cancel-order" data-id="${order.id}">Cancel order</button>`
-            : ''
-        ].filter(Boolean).join(' ');
+        const refund = order.refund;
+        const refundPending = refund && ['requested', 'approved'].includes(refund.status);
+        const canCancel = (order.status === 'pending' || order.status === 'paid') && !refundPending;
+        const canRequestRefund = ['paid', 'picked_up'].includes(order.status) && (!refund || refund.status === 'rejected');
+
+        const actions = [];
+        if (order.status === 'paid' && !refundPending) {
+          actions.push(`<a class="btn secondary" href="/canteen/checkout.html?orderId=${order.id}">View QR</a>`);
+        }
+        if (canCancel) {
+          const confirmText = order.status === 'paid'
+            ? `Cancel order #${order.id}? Reserved stock will be released and your payment will be refunded.`
+            : `Cancel order #${order.id}? Reserved stock will be released.`;
+          actions.push(`<button class="btn danger cancel-order" data-id="${order.id}" data-confirm="${escapeHtml(confirmText)}">Cancel order</button>`);
+        }
+        if (canRequestRefund) {
+          actions.push(`<button class="btn secondary request-refund" data-id="${order.id}">Request refund</button>`);
+        }
+
+        const refundChip = refund
+          ? `<span class="refund-chip ${escapeHtml(refund.status)}">Refund ${escapeHtml(refund.status)} · ₹${escapeHtml(refund.amount)}</span>`
+          : '';
+        const refundDetail = refund
+          ? `<p class="muted" style="margin-top:8px;">Reason: ${escapeHtml(refund.reason)}${refund.note ? ` · ${escapeHtml(refund.note)}` : ''}${refund.resolved_at ? ` · Resolved ${formatDate(refund.resolved_at)}` : ''}</p>`
+          : '';
+
+        const panel = canRequestRefund ? `
+          <div class="refund-panel" id="refundPanel-${order.id}" style="display:none;">
+            <h3>Why do you need a refund?</h3>
+            <select data-role="reason">${reasons.map(reason => `<option>${reason}</option>`).join('')}</select>
+            <textarea data-role="note" rows="2" maxlength="500" placeholder="Add a note (optional)"></textarea>
+            <div class="action-row">
+              <button class="btn submit-refund" data-id="${order.id}">Submit request</button>
+              <button class="btn secondary close-refund">Not now</button>
+            </div>
+            <div class="error" data-role="error"></div>
+          </div>` : '';
 
         return `
           <div class="card">
             <div class="section-heading">
               <div><h2>Order #${order.id}</h2><p class="muted">Placed ${formatDate(order.created_at)}</p></div>
-              <span class="badge ${escapeHtml(order.status)}">${escapeHtml(order.status.replace('_', ' '))}</span>
+              <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;">
+                <span class="badge ${escapeHtml(order.status)}">${escapeHtml(order.status.replace('_', ' '))}</span>
+                ${refundChip}
+              </div>
             </div>
             ${items}
             <div style="display:flex;justify-content:space-between;margin-top:12px;font-weight:700;">
               <span>Total</span><span>₹${escapeHtml(order.total)}</span>
             </div>
             ${details.length ? `<p class="muted" style="margin-top:10px;">${details.join(' · ')}</p>` : ''}
-            ${actions ? `<div style="margin-top:12px;">${actions}</div>` : ''}
+            ${refundDetail}
+            ${actions.length ? `<div class="action-row">${actions.join('')}</div>` : ''}
+            ${panel}
           </div>`;
       }).join('');
 
       list.querySelectorAll('.cancel-order').forEach(button => {
-        button.addEventListener('click', () => cancelOrder(button.dataset.id));
+        button.addEventListener('click', () => cancelOrder(button.dataset.id, button.dataset.confirm));
+      });
+      list.querySelectorAll('.request-refund').forEach(button => {
+        button.addEventListener('click', () => {
+          const panel = document.getElementById(`refundPanel-${button.dataset.id}`);
+          if (panel) panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+        });
+      });
+      list.querySelectorAll('.close-refund').forEach(button => {
+        button.addEventListener('click', () => {
+          const panel = button.closest('.refund-panel');
+          if (panel) panel.style.display = 'none';
+        });
+      });
+      list.querySelectorAll('.submit-refund').forEach(button => {
+        button.addEventListener('click', () => requestRefund(button));
       });
     }
 
@@ -100,13 +154,32 @@
       }
     }
 
-    async function cancelOrder(orderId) {
-      if (!window.confirm(`Cancel order #${orderId}? Reserved stock will be released.`)) return;
+    async function cancelOrder(orderId, confirmText) {
+      if (!window.confirm(confirmText || `Cancel order #${orderId}?`)) return;
       try {
         await Kahe.api(`/api/canteen/orders/${orderId}/cancel`, { method: 'POST' });
         await load();
       } catch (err) {
         window.alert(err.message);
+      }
+    }
+
+    async function requestRefund(button) {
+      const panel = button.closest('.refund-panel');
+      const errorEl = panel.querySelector('[data-role="error"]');
+      const reason = panel.querySelector('[data-role="reason"]').value;
+      const note = panel.querySelector('[data-role="note"]').value.trim();
+      errorEl.textContent = '';
+      button.disabled = true;
+      try {
+        await Kahe.api(`/api/canteen/orders/${button.dataset.id}/refund`, {
+          method: 'POST',
+          body: JSON.stringify({ reason, note })
+        });
+        await load();
+      } catch (err) {
+        errorEl.textContent = err.message;
+        button.disabled = false;
       }
     }
 

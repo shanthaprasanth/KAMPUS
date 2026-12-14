@@ -3,20 +3,35 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Student Status - KAMPUS</title>
+<title>Profile - KAMPUS</title>
 <link rel="stylesheet" href="/shared/style.css">
 </head>
 <body>
   <div class="topbar">
-    <a href="/index.html">&larr; KAMPUS</a>
-    <span>Student Status</span>
+    <a class="brand" href="/index.html">KAMPUS</a>
+    <span class="nav">Account</span>
   </div>
   <div class="container">
-    <h1>Student Status</h1>
-    <div class="card" id="statusCard">Loading...</div>
+    <div class="card profile-head">
+      <div class="avatar large" id="avatar">K</div>
+      <h1 id="profileName">Student</h1>
+      <p class="muted" id="profileEmail"></p>
+      <div class="profile-chips">
+        <span class="chip" id="profileRole">student</span>
+        <span class="chip" id="profileId"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Campus status</h2>
+      <div id="statusCard">Loading...</div>
+    </div>
+
+    <button class="btn secondary" id="logoutBtn" style="width:100%;">Logout</button>
   </div>
 
   <script src="/shared/auth.js"></script>
+  <script src="/shared/nav.js"></script>
   <script>
     Kahe.requireLogin();
 
@@ -26,16 +41,36 @@
       }[character]));
     }
 
+    const user = Kahe.getUser() || {};
+    document.getElementById('avatar').textContent = (user.name || 'K').trim().charAt(0).toUpperCase();
+    document.getElementById('profileName').textContent = user.name || 'Student';
+    document.getElementById('profileEmail').textContent = user.email || '';
+    document.getElementById('profileRole').textContent = user.role || 'student';
+    if (user.studentId) {
+      document.getElementById('profileId').textContent = `ID: ${user.studentId}`;
+    }
+    document.getElementById('logoutBtn').addEventListener('click', () => Kahe.logout());
+
     (async function init() {
       try {
         const { status } = await Kahe.api('/api/student/status');
+        const attendance = Number(status.attendance_pct) || 0;
         document.getElementById('statusCard').innerHTML = `
-          <h2>Attendance</h2>
-          <p>${escapeHtml(status.attendance_pct)}%</p>
-          <h2>Fee Status</h2>
-          <p>${escapeHtml(status.fee_status)}</p>
-          <h2>Library Books Due</h2>
-          <p>${escapeHtml(status.library_books_due)}</p>
+          <div class="stat-row">
+            <div>
+              <div class="stat-label">Attendance</div>
+              <div class="progress"><span style="width:${Math.max(0, Math.min(100, attendance))}%"></span></div>
+            </div>
+            <span class="stat-value">${escapeHtml(status.attendance_pct)}%</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Fee status</span>
+            <span class="chip ${/paid/i.test(String(status.fee_status)) ? 'success' : ''}">${escapeHtml(status.fee_status)}</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Library books due</span>
+            <span class="stat-value">${escapeHtml(status.library_books_due)}</span>
+          </div>
         `;
       } catch (err) {
         const errorEl = document.createElement('span');

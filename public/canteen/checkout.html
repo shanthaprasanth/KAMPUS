@@ -27,9 +27,16 @@
       <p class="muted" id="expiryNote"></p>
       <p class="muted">Show this pickup code at the canteen counter. It expires after 40 minutes and can only be used once.</p>
     </div>
+
+    <div class="card" id="refundCard" style="display:none;">
+      <h2>Refund in progress</h2>
+      <p class="muted" id="refundNote"></p>
+      <a class="btn secondary" href="/canteen/refunds.html">View refunds</a>
+    </div>
   </div>
 
   <script src="/shared/auth.js"></script>
+  <script src="/shared/nav.js"></script>
   <script>
     Kahe.requireLogin();
     const params = new URLSearchParams(window.location.search);
@@ -74,6 +81,19 @@
       try {
         const { order } = await Kahe.api(`/api/canteen/orders/${orderId}`);
         document.getElementById('orderTotal').textContent = `₹${order.total}`;
+
+        // A refund under review or already approved also pauses pickup.
+        const blockingRefund = order.refund && ['requested', 'approved'].includes(order.refund.status);
+        if (blockingRefund) {
+          stopPolling();
+          document.getElementById('payCard').style.display = 'none';
+          document.getElementById('qrCard').style.display = 'none';
+          document.getElementById('refundCard').style.display = 'block';
+          document.getElementById('refundNote').textContent = order.refund.status === 'approved'
+            ? `This order was refunded (₹${order.refund.amount}). It can no longer be picked up.`
+            : 'A refund is being reviewed by staff, so pickup is paused for this order.';
+          return;
+        }
 
         if (order.status === 'paid') {
           if (!qrLoaded) {

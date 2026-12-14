@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'student', -- student | staff | admin
+  student_id TEXT,                      -- roll / registration number (students)
   created_at TEXT DEFAULT (datetime('now'))
 );
 
@@ -51,6 +52,23 @@ CREATE TABLE IF NOT EXISTS order_items (
   FOREIGN KEY(order_id) REFERENCES orders(id),
   FOREIGN KEY(menu_item_id) REFERENCES menu_items(id)
 );
+
+CREATE TABLE IF NOT EXISTS refunds (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id INTEGER NOT NULL UNIQUE,   -- one refund decision per order
+  user_id INTEGER NOT NULL,
+  amount REAL NOT NULL,
+  reason TEXT NOT NULL,
+  note TEXT,
+  status TEXT NOT NULL DEFAULT 'requested', -- requested | approved | rejected
+  created_at TEXT DEFAULT (datetime('now')),
+  resolved_at TEXT,
+  resolved_by TEXT,                  -- staff/admin id, or 'auto' for system refunds
+  FOREIGN KEY(order_id) REFERENCES orders(id),
+  FOREIGN KEY(user_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_refunds_status ON refunds(status);
 
 CREATE TABLE IF NOT EXISTS announcements (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -103,6 +121,7 @@ ensureColumn('menu_items', 'stock_quantity', 'ALTER TABLE menu_items ADD COLUMN 
 ensureColumn('orders', 'qr_token_value', 'ALTER TABLE orders ADD COLUMN qr_token_value TEXT');
 ensureColumn('orders', 'reservation_expires_at', 'ALTER TABLE orders ADD COLUMN reservation_expires_at TEXT');
 ensureColumn('orders', 'cancelled_at', 'ALTER TABLE orders ADD COLUMN cancelled_at TEXT');
+ensureColumn('users', 'student_id', 'ALTER TABLE users ADD COLUMN student_id TEXT');
 
 // Old pending orders need a payment deadline too.
 db.exec(

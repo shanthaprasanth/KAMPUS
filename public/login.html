@@ -6,23 +6,26 @@
 <title>Login - KAMPUS</title>
 <link rel="stylesheet" href="/shared/style.css">
 </head>
-<body>
+<body class="auth-wrap">
   <div class="topbar">
     <span class="brand">KAMPUS</span>
   </div>
   <div class="container">
-    <div class="card">
+    <div class="card auth-card">
+      <p class="eyebrow muted" style="margin:0 0 6px;">WELCOME BACK</p>
       <h1>Login</h1>
-      <input id="email" type="email" placeholder="you@college.edu">
-      <input id="password" type="password" placeholder="Password">
+      <p class="muted">Sign in to your campus account.</p>
+
+      <label class="field-label" for="email">College email</label>
+      <input id="email" type="email" placeholder="you@college.edu" autocomplete="username">
+
+      <label class="field-label" for="password">Password</label>
+      <input id="password" type="password" placeholder="Password" autocomplete="current-password">
+
       <div id="error" class="error"></div>
       <button class="btn" id="loginBtn" style="width:100%">Login</button>
-      <p class="muted" style="margin-top:14px">
-        Demo accounts (password: <code>password123</code>):<br>
-        student@college.edu (student)<br>
-        staff@college.edu (staff / scanner access)<br>
-        admin@college.edu (admin)
-      </p>
+
+      <p class="auth-alt">New to KAMPUS? <a href="/register.html">Create a student account</a></p>
     </div>
   </div>
 
@@ -33,6 +36,11 @@
       const password = document.getElementById('password').value;
       const errorEl = document.getElementById('error');
       errorEl.textContent = '';
+
+      if (!email || !password) {
+        errorEl.textContent = 'Enter your email and password.';
+        return;
+      }
 
       try {
         const data = await Kahe.api('/api/auth/login', {

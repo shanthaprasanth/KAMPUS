@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/shared/style.css">
 <style>
   body.bus-page { background: #f4f8fd; color: #172033; }
+  .bus-topbar, .bus-select-row, .timeline-wrap { max-width: 600px; margin-left: auto; margin-right: auto; }
   .bus-topbar {
     background: linear-gradient(115deg, #123a77, #2563eb 58%, #1d78ad);
     padding: 14px 16px;
@@ -41,7 +42,7 @@
     color: white;
   }
 
-  .timeline-wrap { padding: 4px 16px 100px 16px; }
+  .timeline-wrap { padding: 4px 16px 180px 16px; }
 
   .stop-row {
     position: relative;
@@ -105,9 +106,10 @@
 
   .status-footer {
     position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
+    bottom: var(--nav-height, 74px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(100%, 600px);
     background: rgba(255,255,255,.96);
     padding: 14px 20px;
     display: flex;
@@ -152,6 +154,7 @@
   </div>
 
   <script src="/shared/auth.js"></script>
+  <script src="/shared/nav.js"></script>
   <script>
     Kahe.requireLogin();
 

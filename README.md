@@ -1,6 +1,6 @@
 # KAMPUS
 
-A small web app for a campus super-app demo: canteen pre-order with QR pickup, announcements, a simulated bus tracker, and student status. Built with plain HTML/CSS/JS on the frontend and Express + SQLite on the backend.
+A small web app for a campus super-app demo: student self-registration, canteen pre-order with QR pickup and refunds, announcements, a simulated bus tracker, and student status. Built with plain HTML/CSS/JS on the frontend and Express + SQLite on the backend, with an Instagram-style bottom navigation for an app-like feel.
 
 ## System Requirements
 
@@ -61,12 +61,17 @@ npm start
 | Staff | `staff@college.edu` | `password123` |
 | Admin | `admin@college.edu` | `password123` |
 
-Payment is a simulation — no real money is processed.
+New students can create their own account from `/register.html` using a college email (`@college.edu`), an optional student ID, and a password (8+ characters).
+
+Payment is a simulation — no real money is processed. Refunds are recorded in the app (requested → approved/rejected by staff) rather than sent to a real payment gateway.
 
 ## Features
 
+- **Student accounts:** self-service sign-up, login, and a profile screen showing the student ID and campus status.
+- **App-style navigation:** fixed bottom tab bar (Home, Canteen, Bus, Orders, Profile) on a phone-width layout.
 - **Canteen:** category tabs, a cart that survives page navigation, stock limits, staff menu management, mock UPI payment, and a signed single-use pickup QR. Unpaid orders release their reserved stock after 15 minutes; paid pickup codes expire after 40 minutes.
 - **My Orders:** students can review all their past orders, see item details and statuses, open a paid order's QR again, and cancel an order before pickup (cancelling returns the reserved stock and invalidates the QR). Staff see cancelled orders with their status in the live queue.
+- **Refunds:** students request a refund for a paid or picked-up order with a reason and note; staff approve or reject from the scanner page. Cancelling a paid order and paid orders that expire before pickup are refunded automatically. A pending or approved refund blocks QR pickup.
 - **Pickup scanner:** staff/admin can scan (or manually paste) a QR token, see the student and items, and redeem it once. Replays and expired codes are rejected.
 - **Announcements:** read-only for students; staff/admin can post.
 - **Bus tracking:** simulated live positions, delays, per-stop scheduled/live times and ETAs (placeholder for a real GPS feed).
@@ -76,10 +81,12 @@ Payment is a simulation — no real money is processed.
 
 ```
 public/                 Plain HTML/CSS/JS frontend
+  login.html, register.html  Login and student self-registration
   shared/auth.js        Token storage, API wrapper, login guard
-  canteen/              Menu, checkout/QR, staff scanner, menu manager
+  shared/nav.js         Shared bottom navigation injector
+  canteen/              Menu, checkout/QR, orders, refunds, staff scanner, menu manager
   announcements/        Announcement list + posting form
-  bus/, student/        Feature pages
+  bus/, student/        Bus tracking and profile/status pages
 server/
   index.js              Express app, static files, error handling
   db.js                 SQLite schema, one-time migrations, demo seed data

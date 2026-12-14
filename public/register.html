@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Create Account - KAMPUS</title>
+<link rel="stylesheet" href="/shared/style.css">
+</head>
+<body class="auth-wrap">
+  <div class="topbar">
+    <span class="brand">KAMPUS</span>
+  </div>
+  <div class="container">
+    <div class="card auth-card">
+      <p class="eyebrow muted" style="margin:0 0 6px;">JOIN KAMPUS</p>
+      <h1>Create student account</h1>
+      <p class="muted">One account for canteen orders, bus tracking and campus updates.</p>
+
+      <label class="field-label" for="name">Full name</label>
+      <input id="name" type="text" placeholder="Your name" maxlength="80" autocomplete="name">
+
+      <label class="field-label" for="studentId">Student ID <span class="muted">(optional)</span></label>
+      <input id="studentId" type="text" placeholder="e.g. 2024CS001" maxlength="40">
+
+      <label class="field-label" for="email">College email</label>
+      <input id="email" type="email" placeholder="you@college.edu" autocomplete="username">
+
+      <label class="field-label" for="password">Password</label>
+      <input id="password" type="password" placeholder="At least 8 characters" autocomplete="new-password">
+
+      <label class="field-label" for="confirmPassword">Confirm password</label>
+      <input id="confirmPassword" type="password" placeholder="Repeat password" autocomplete="new-password">
+
+      <div id="error" class="error"></div>
+      <button class="btn" id="registerBtn" style="width:100%">Create account</button>
+
+      <p class="auth-alt">Already have an account? <a href="/login.html">Login</a></p>
+      <p class="muted" style="margin-top:14px;">Use your college email address (<code>@college.edu</code>) to register as a student.</p>
+    </div>
+  </div>
+
+  <script src="/shared/auth.js"></script>
+  <script>
+    const button = document.getElementById('registerBtn');
+    const errorEl = document.getElementById('error');
+
+    button.addEventListener('click', async () => {
+      const name = document.getElementById('name').value.trim();
+      const studentId = document.getElementById('studentId').value.trim();
+      const email = document.getElementById('email').value.trim().toLowerCase();
+      const password = document.getElementById('password').value;
+      const confirmPassword = document.getElementById('confirmPassword').value;
+
+      errorEl.textContent = '';
+
+      if (!name || !email || !password) {
+        errorEl.textContent = 'Name, college email and password are required.';
+        return;
+      }
+      if (studentId && !/^[A-Za-z0-9/-]+$/.test(studentId)) {
+        errorEl.textContent = 'Student ID may contain letters, numbers, / and - only.';
+        return;
+      }
+      if (!/^[^\s@]+@college\.edu$/.test(email)) {
+        errorEl.textContent = 'Use your college email (@college.edu).';
+        return;
+      }
+      if (password.length < 8) {
+        errorEl.textContent = 'Password must be at least 8 characters.';
+        return;
+      }
+      if (password !== confirmPassword) {
+        errorEl.textContent = 'Passwords do not match.';
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent = 'Creating account...';
+      try {
+        const data = await Kahe.api('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({ name, studentId, email, password })
+        });
+        Kahe.setToken(data.token);
+        Kahe.setUser(data.user);
+        window.location.href = '/index.html';
+      } catch (err) {
+        errorEl.textContent = err.message;
+        button.disabled = false;
+        button.textContent = 'Create account';
+      }
+    });
+  </script>
+</body>
+</html>

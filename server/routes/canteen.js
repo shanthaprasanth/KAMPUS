@@ -19,6 +19,35 @@ function isPast(value) {
   return Boolean(value) && new Date(value).getTime() <= Date.now();
 }
 
+// ---- Refund helpers ----
+// One decision per order: students request it, staff approve/reject it, and
+// the system records an automatic refund when a paid order never gets picked up.
+function getRefund(orderId) {
+  return db.prepare('SELECT * FROM refunds WHERE order_id = ?').get(orderId) || null;
+}
+
+function refundView(refund) {
+  if (!refund) return null;
+  return {
+    id: refund.id,
+    orderId: refund.order_id,
+    amount: refund.amount,
+    reason: refund.reason,
+    note: refund.note,
+    status: refund.status,
+    createdAt: refund.created_at,
+    resolvedAt: refund.resolved_at,
+    resolvedBy: refund.resolved_by
+  };
+}
+
+function autoRefund(order, reason) {
+  db.prepare(
+    `INSERT OR IGNORE INTO refunds (order_id, user_id, amount, reason, status, resolved_at, resolved_by)
+     VALUES (?, ?, ?, ?, 'approved', datetime('now'), 'auto')`
+  ).run(order.id, order.user_id, order.total, reason);
+}
+
 function restoreStock(orderId) {
   const items = db.prepare('SELECT menu_item_id, qty FROM order_items WHERE order_id = ?').all(orderId);
   const update = db.prepare(
@@ -36,7 +65,10 @@ function expireOrder(order) {
     return true;
   }
   if (order.status === 'paid' && isPast(order.expires_at)) {
-    db.prepare("UPDATE orders SET status = 'expired' WHERE id = ? AND status = 'paid'").run(order.id);
+    db.transaction(() => {
+      const update = db.prepare("UPDATE orders SET status = 'expired' WHERE id = ? AND status = 'paid'").run(order.id);
+      if (update.changes > 0) autoRefund(order, 'Order expired before pickup');
+    })();
     return true;
   }
   return false;
@@ -248,7 +280,7 @@ router.get('/orders/:id', requireAuth, (req, res) => {
     .prepare('SELECT id, status, total, created_at, paid_at, expires_at, reservation_expires_at, picked_up_at, cancelled_at FROM orders WHERE id = ? AND user_id = ?')
     .get(req.params.id, req.user.id);
   if (!order) return res.status(404).json({ error: 'Order not found' });
-  res.json({ order });
+  res.json({ order: { ...order, refund: refundView(getRefund(order.id)) } });
 });
 
 // ---- Student: list all of their own orders, newest first ----
@@ -266,7 +298,13 @@ router.get('/my/orders', requireAuth, (req, res) => {
      WHERE oi.order_id = ?`
   );
 
-  res.json({ orders: orders.map(order => ({ ...order, items: getItems.all(order.id) })) });
+  res.json({
+    orders: orders.map(order => ({
+      ...order,
+      items: getItems.all(order.id),
+      refund: refundView(getRefund(order.id))
+    }))
+  });
 });
 
 // ---- Student: cancel an order before it has been picked up ----
@@ -288,12 +326,137 @@ router.post('/orders/:id/cancel', requireAuth, (req, res) => {
       if (update.changes === 0) throw new Error('Order can no longer be cancelled');
       // The stock was reserved when the order was created; give it back.
       restoreStock(order.id);
+      // A paid order means money changed hands, so cancelling always refunds it.
+      if (order.status === 'paid') autoRefund(order, 'Order cancelled before pickup');
     })();
   } catch (err) {
     return res.status(409).json({ error: err.message });
   }
 
   res.json({ ok: true, orderId: order.id, status: 'cancelled' });
+});
+
+// ---- Student: request a refund for a paid/picked-up order ----
+router.post('/orders/:id/refund', requireAuth, (req, res) => {
+  expireStaleOrders();
+  const order = db
+    .prepare('SELECT * FROM orders WHERE id = ? AND user_id = ?')
+    .get(req.params.id, req.user.id);
+  if (!order) return res.status(404).json({ error: 'Order not found' });
+  if (!['paid', 'picked_up'].includes(order.status)) {
+    return res.status(400).json({ error: `Refunds are only available for paid or picked-up orders (status: ${order.status})` });
+  }
+
+  const reason = String(req.body.reason || '').trim();
+  const note = String(req.body.note || '').trim();
+  if (!reason || reason.length > 120) {
+    return res.status(400).json({ error: 'Please choose a refund reason' });
+  }
+  if (note.length > 500) {
+    return res.status(400).json({ error: 'Note must be 500 characters or fewer' });
+  }
+
+  const existing = getRefund(order.id);
+  if (existing && existing.status !== 'rejected') {
+    return res.status(409).json({ error: `A refund is already ${existing.status} for this order` });
+  }
+
+  try {
+    db.transaction(() => {
+      // A rejected request can be re-submitted with a better explanation.
+      if (existing) db.prepare('DELETE FROM refunds WHERE id = ?').run(existing.id);
+      db.prepare(
+        `INSERT INTO refunds (order_id, user_id, amount, reason, note, status)
+         VALUES (?, ?, ?, ?, ?, 'requested')`
+      ).run(order.id, order.user_id, order.total, reason, note || null);
+    })();
+  } catch (err) {
+    return res.status(409).json({ error: 'Could not submit refund request' });
+  }
+
+  const refund = getRefund(order.id);
+  res.status(201).json({ ok: true, refund: refundView(refund) });
+});
+
+// ---- Student: their refund history ----
+router.get('/my/refunds', requireAuth, (req, res) => {
+  const rows = db.prepare(
+    `SELECT r.*, o.status AS order_status, o.created_at AS order_created_at
+     FROM refunds r JOIN orders o ON o.id = r.order_id
+     WHERE r.user_id = ? ORDER BY r.id DESC`
+  ).all(req.user.id);
+
+  res.json({
+    refunds: rows.map(row => ({
+      ...refundView(row),
+      orderStatus: row.order_status,
+      orderCreatedAt: row.order_created_at
+    }))
+  });
+});
+
+// ---- Staff: refund inbox and decisions ----
+router.get('/staff/refunds', requireAuth, requireRole('staff', 'admin'), (req, res) => {
+  const rows = db.prepare(
+    `SELECT r.*, u.name AS student_name, u.email AS student_email, o.status AS order_status
+     FROM refunds r
+     JOIN users u ON u.id = r.user_id
+     JOIN orders o ON o.id = r.order_id
+     ORDER BY CASE r.status WHEN 'requested' THEN 0 ELSE 1 END, r.id DESC`
+  ).all();
+
+  res.json({
+    refunds: rows.map(row => ({
+      ...refundView(row),
+      studentName: row.student_name,
+      studentEmail: row.student_email,
+      orderStatus: row.order_status
+    }))
+  });
+});
+
+router.post('/staff/refunds/:id', requireAuth, requireRole('staff', 'admin'), (req, res) => {
+  const refund = db.prepare('SELECT * FROM refunds WHERE id = ?').get(req.params.id);
+  if (!refund) return res.status(404).json({ error: 'Refund request not found' });
+  if (refund.status !== 'requested') {
+    return res.status(400).json({ error: `Refund is already ${refund.status}` });
+  }
+
+  const decision = String(req.body.decision || '').toLowerCase();
+  if (!['approve', 'reject'].includes(decision)) {
+    return res.status(400).json({ error: 'decision must be approve or reject' });
+  }
+  const note = String(req.body.note || '').trim() || refund.note || '';
+  const status = decision === 'approve' ? 'approved' : 'rejected';
+
+  const update = db.prepare(
+    `UPDATE refunds SET status = ?, note = ?, resolved_at = datetime('now'), resolved_by = ?
+     WHERE id = ? AND status = 'requested'`
+  ).run(status, note, req.user.id, refund.id);
+  if (update.changes === 0) return res.status(409).json({ error: 'Refund was already reviewed' });
+
+  res.json({ ok: true, refund: refundView(getRefund(refund.id)) });
+});
+
+// ---- Staff: issue a refund directly (e.g. item unavailable / goodwill) ----
+router.post('/staff/orders/:id/refund', requireAuth, requireRole('staff', 'admin'), (req, res) => {
+  expireStaleOrders();
+  const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id);
+  if (!order) return res.status(404).json({ error: 'Order not found' });
+  if (!['paid', 'picked_up'].includes(order.status)) {
+    return res.status(400).json({ error: `Cannot refund a ${order.status} order` });
+  }
+  if (getRefund(order.id)) {
+    return res.status(409).json({ error: 'A refund already exists for this order' });
+  }
+
+  const reason = String(req.body.reason || '').trim().slice(0, 120) || 'Refund issued by staff';
+  db.prepare(
+    `INSERT INTO refunds (order_id, user_id, amount, reason, status, resolved_at, resolved_by)
+     VALUES (?, ?, ?, ?, 'approved', datetime('now'), ?)`
+  ).run(order.id, order.user_id, order.total, reason, req.user.id);
+
+  res.status(201).json({ ok: true, refund: refundView(getRefund(order.id)) });
 });
 
 // ---- Staff: view the canteen order queue ----
@@ -317,7 +480,11 @@ router.get('/staff/orders', requireAuth, requireRole('staff', 'admin'), (req, re
   );
 
   res.json({
-    orders: orders.map(order => ({ ...order, items: getItems.all(order.id) }))
+    orders: orders.map(order => ({
+      ...order,
+      items: getItems.all(order.id),
+      refund: refundView(getRefund(order.id))
+    }))
   });
 });
 
@@ -347,6 +514,13 @@ router.post('/verify', requireAuth, requireRole('staff', 'admin'), (req, res) =>
   }
   if (order.status !== 'paid') {
     return res.status(400).json({ error: `Order is ${order.status}, not ready for pickup` });
+  }
+
+  // A refund under review or already paid out blocks pickup, so a student
+  // cannot request money back and still collect the food.
+  const refund = getRefund(order.id);
+  if (refund && ['requested', 'approved'].includes(refund.status)) {
+    return res.status(409).json({ error: `A refund is ${refund.status} for this order`, reason: 'refund' });
   }
 
   // New orders: the scanned token must be byte-for-byte the one we issued.

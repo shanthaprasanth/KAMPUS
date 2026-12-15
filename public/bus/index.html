@@ -4,132 +4,120 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Bus Tracking - KAMPUS</title>
+<script src="/shared/theme.js"></script>
 <link rel="stylesheet" href="/shared/style.css">
 <style>
-  body.bus-page { background: #f4f8fd; color: #172033; }
+  body.bus-page { background: transparent; color: var(--ink); }
   .bus-topbar, .bus-select-row, .timeline-wrap { max-width: 600px; margin-left: auto; margin-right: auto; }
   .bus-topbar {
-    background: linear-gradient(115deg, #123a77, #2563eb 58%, #1d78ad);
-    padding: 14px 16px;
+    background: rgba(248, 251, 252, var(--glass-alpha-soft));
+    backdrop-filter: blur(calc(var(--blur-strength) + 4px)) saturate(135%);
+    -webkit-backdrop-filter: blur(calc(var(--blur-strength) + 4px)) saturate(135%);
+    padding: 14px 20px;
     display: flex;
     align-items: center;
     gap: 12px;
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 1px 0 rgba(15,118,110,0.08), 0 10px 28px rgba(24,39,46,0.05);
+    position: sticky;
+    top: 0;
+    z-index: 40;
   }
-  .bus-topbar a { color: #f2f3f7; text-decoration: none; font-size: 1.2rem; }
-  .bus-topbar .title { font-weight: 700; font-size: 1.05rem; }
-  .bus-topbar .subtitle { font-size: 0.75rem; color: #dbeafe; }
+  .bus-topbar a { color: var(--ink-soft); text-decoration: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: rgba(255,255,255,0.5); border: 1px solid rgba(15,118,110,0.12); box-shadow: inset 0 1px 0 rgba(255,255,255,0.92); transition: all 220ms cubic-bezier(0.2,0.8,0.2,1); font-size: 1.1rem; }
+  .bus-topbar a:hover { background: rgba(255,255,255,0.86); color: var(--primary); transform: translateY(-1px); box-shadow: 0 6px 14px rgba(15,118,110,0.08), inset 0 1px 0 rgba(255,255,255,1); }
+  .bus-topbar .title { font-weight: 700; font-size: 1.02rem; color: var(--ink); font-family: 'Outfit', 'DM Sans', sans-serif; }
+  .bus-topbar .subtitle { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
 
-  .bus-select-row {
-    display: flex;
-    gap: 8px;
-    padding: 12px 16px;
-    overflow-x: auto;
-  }
+  .bus-select-row { display: flex; gap: 8px; padding: 14px 16px 10px; overflow-x: auto; }
   .bus-chip {
-    border: 1px solid #dce5f1;
-    background: #ffffff;
-    color: #38506f;
+    border: 1px solid var(--border-subtle);
+    background: rgba(255,255,255,0.58);
+    color: #55666e;
     border-radius: 999px;
     padding: 8px 18px;
     font-weight: 700;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     cursor: pointer;
     white-space: nowrap;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.92);
+    transition: all 220ms cubic-bezier(0.2,0.8,0.2,1);
+    font-family: 'DM Sans', sans-serif;
   }
+  .bus-chip:hover { background: rgba(255,255,255,0.88); border-color: rgba(15,118,110,0.18); color: var(--primary); transform: translateY(-1px); }
   .bus-chip.active {
-    background: #2563eb;
-    border-color: #2563eb;
-    color: white;
+    background: linear-gradient(180deg, rgba(232, 248, 246, 0.96), rgba(220, 243, 244, 0.9));
+    border-color: rgba(15,118,110,0.24);
+    color: #0f6f68;
+    box-shadow: 0 2px 8px rgba(15,118,110,0.1), inset 0 1px 0 rgba(255,255,255,0.95);
   }
 
-  .timeline-wrap { padding: 4px 16px 180px 16px; }
-
-  .stop-row {
-    position: relative;
-    display: flex;
-    align-items: flex-start;
-    padding-left: 26px;
-    min-height: 72px;
-  }
-  .stop-row .track-line {
-    position: absolute;
-    left: 6px;
-    top: 0;
-    bottom: 0;
-    width: 3px;
-    background: #dbe5f1;
-  }
+  .timeline-wrap { padding: 8px 16px 190px 16px; }
+  .stop-row { position: relative; display: flex; align-items: flex-start; padding-left: 28px; min-height: 72px; }
+  .stop-row .track-line { position: absolute; left: 7px; top: 0; bottom: 0; width: 2px; background: rgba(15,118,110,0.14); }
   .stop-row:first-child .track-line { top: 10px; }
   .stop-row:last-child .track-line { bottom: calc(100% - 10px); }
 
-  .stop-dot {
-    position: absolute;
-    left: 0;
-    top: 6px;
-    width: 15px;
-    height: 15px;
-    border-radius: 50%;
-    background: #f4f8fd;
-    border: 3px solid #cbd8e8;
-    z-index: 2;
-  }
-  .stop-dot.passed { border-color: #2563eb; background: #2563eb; }
-  .stop-dot.final.passed { border-color: #16a34a; background: #16a34a; }
-  .stop-dot.current {
-    border-color: #f59e0b;
-    background: #f59e0b;
-    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.25);
-  }
+  .stop-dot { position: absolute; left: 0; top: 6px; width: 16px; height: 16px; border-radius: 50%; background: rgba(248,251,252,0.95); border: 2px solid rgba(120,145,150,0.35); z-index: 2; box-shadow: 0 1px 2px rgba(24,39,46,0.06); }
+  .stop-dot.passed { border-color: #14a39a; background: #14a39a; box-shadow: 0 0 0 3px rgba(20,163,154,0.14); }
+  .stop-dot.final.passed { border-color: #1f8a5f; background: #1f8a5f; box-shadow: 0 0 0 3px rgba(31,138,95,0.14); }
+  .stop-dot.current { border-color: #22b8cf; background: #67e8f9; box-shadow: 0 0 0 4px rgba(34,184,207,0.16); }
 
-  .stop-main {
-    flex: 1;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    padding-bottom: 18px;
-    border-bottom: 1px solid #e0e8f2;
-  }
+  .stop-main { flex: 1; display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 18px; border-bottom: 1px solid var(--border-subtle); }
   .stop-info { padding-left: 12px; }
-  .stop-name { font-weight: 600; font-size: 0.95rem; font-style: italic; }
-  .stop-meta { font-size: 0.78rem; color: #71809a; margin-top: 2px; }
-
+  .stop-name { font-weight: 600; font-size: 0.95rem; font-style: normal; color: var(--ink); }
+  .stop-meta { font-size: 0.78rem; color: var(--muted); margin-top: 3px; }
   .stop-times { text-align: right; padding-left: 8px; }
-  .stop-time-sched { font-weight: 700; font-size: 0.9rem; color: #273c59; }
-  .stop-time-live { font-size: 0.85rem; color: #f26b5c; margin-top: 2px; }
+  .stop-time-sched { font-weight: 700; font-size: 0.9rem; color: var(--ink-soft); }
+  .stop-time-live { font-size: 0.84rem; color: #0f766e; margin-top: 2px; font-weight: 600; }
 
-  .bus-live-badge {
-    position: absolute;
-    left: -6px;
-    font-size: 1.1rem;
-    z-index: 3;
-  }
+  .bus-live-badge { position: absolute; left: -7px; top: -2px; z-index: 3; filter: drop-shadow(0 2px 6px rgba(15,118,110,0.25)); }
 
   .status-footer {
     position: fixed;
-    bottom: var(--nav-height, 74px);
+    bottom: calc(var(--nav-height, 74px) + max(8px, env(safe-area-inset-bottom, 0px)));
     left: 50%;
     transform: translateX(-50%);
-    width: min(100%, 600px);
-    background: rgba(255,255,255,.96);
-    padding: 14px 20px;
+    width: min(calc(100% - 24px), calc(var(--app-width) - 8px));
+    background: rgba(251, 253, 253, var(--glass-alpha-soft));
+    backdrop-filter: blur(calc(var(--blur-strength) + 2px)) saturate(135%);
+    -webkit-backdrop-filter: blur(calc(var(--blur-strength) + 2px)) saturate(135%);
+    padding: 14px 18px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    border-top: 1px solid #dce5f1;
-    box-shadow: 0 -5px 18px rgba(25, 61, 112, .08);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,0.9);
+    z-index: 30;
   }
-  .status-footer .loc { color: #f26b5c; font-weight: 700; font-size: 0.95rem; }
-  .status-footer .updated { color: #71809a; font-size: 0.75rem; margin-top: 2px; }
+  body.staff-view .status-footer { bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
+  .status-footer .loc { color: #0f766e; font-weight: 700; font-size: 0.95rem; }
+  .status-footer .updated { color: var(--muted); font-size: 0.75rem; margin-top: 3px; }
   .refresh-btn {
-    background: #e7eff9;
-    border: none;
-    color: #2563eb;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    font-size: 1.1rem;
+    background: linear-gradient(180deg, rgba(255,255,255,0.9), rgba(240,248,248,0.85));
+    border: 1px solid rgba(15,118,110,0.14);
+    color: #0f766e;
+    width: 42px; height: 42px; border-radius: 14px;
     cursor: pointer;
+    box-shadow: 0 2px 6px rgba(24,39,46,0.06), inset 0 1px 0 rgba(255,255,255,1);
+    transition: all 180ms ease;
   }
+  .refresh-btn:hover { transform: translateY(-1px); background: #fff; border-color: rgba(15,118,110,0.24); }
+
+  /* Dark mode bus overrides */
+  html[data-theme="dark"] .bus-topbar { background: rgba(18,28,31,var(--glass-alpha-soft)); }
+  html[data-theme="dark"] .bus-topbar a { background: rgba(30,46,50,0.7); border-color: rgba(80,200,195,0.16); color: #cfe0e3; }
+  html[data-theme="dark"] .bus-chip { background: rgba(30,46,50,0.72); color: #b8cbcf; border-color: rgba(120,190,190,0.14); }
+  html[data-theme="dark"] .bus-chip.active { background: linear-gradient(180deg, rgba(28,70,72,0.95), rgba(22,58,60,0.9)); color: #7ee6dc; border-color: rgba(60,200,190,0.28); }
+  html[data-theme="dark"] .stop-dot { background: #1a2629; }
+  html[data-theme="dark"] .status-footer { background: rgba(22,34,37,var(--glass-alpha-soft)); border-color: rgba(120,190,190,0.16); }
+  html[data-theme="dark"] .status-footer .loc { color: #5ed8cc; }
+  html[data-theme="dark"] .refresh-btn { background: linear-gradient(180deg, rgba(44,62,66,0.9), rgba(34,50,54,0.9)); color: #7ee6dc; border-color: rgba(80,200,195,0.18); }
+  html[data-theme="dark"] .stop-time-live { color: #5ed8cc; }
+  html[data-glass="off"] .bus-topbar, html[data-glass="off"] .status-footer { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  html[data-glass="off"] .bus-topbar { background: #f7fafa; }
+  html[data-glass="off"] .status-footer { background: #f8fbfb; }
+  html[data-theme="dark"][data-glass="off"] .bus-topbar, html[data-theme="dark"][data-glass="off"] .status-footer { background: #161f22; }
 </style>
 </head>
 <body class="bus-page">
@@ -150,7 +138,9 @@
       <div class="loc" id="footerLoc">—</div>
       <div class="updated" id="footerUpdated">—</div>
     </div>
-    <button class="refresh-btn" id="refreshBtn">&#8635;</button>
+    <button class="refresh-btn" id="refreshBtn" aria-label="Refresh bus status">
+      <svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M6.5 9A6 6 0 0 1 18 7l2 2"/><path d="M17.5 15A6 6 0 0 1 6 17l-2-2"/></svg>
+    </button>
   </div>
 
   <script src="/shared/auth.js"></script>
@@ -202,7 +192,409 @@
           <div class="stop-row">
             <div class="track-line"></div>
             <div class="stop-dot ${stop.passed ? 'passed' : ''} ${isFinal ? 'final' : ''} ${isCurrent ? 'current' : ''}"></div>
-            ${isCurrent ? '<div class="bus-live-badge">🚌</div>' : ''}
+            ${isCurrent ? '<div class="bus-live-badge" aria-hidden="true"><svg viewBox="0 0 24 24" style="width:18px;height:18px;stroke:#0f766e;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M7 4h10a3 3 0 0 1 3 3v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a3 3 0 0 1 3-3Z"/><path d="M4 10h16"/><path d="M8 18v2"/><path d="M16 18v2"/><circle cx="8.5" cy="14.5" r="1" fill="#0f766e" stroke="none"/><circle cx="15.5" cy="14.5" r="1" fill="#0f766e" stroke="none"/></svg></div>' : ''}
+            <div class="stop-main">
+              <div class="stop-info">
+                <div class="stop-name">${escapeHtml(stop.stopName)}</div>
+                <div class="stop-meta">${escapeHtml(stop.distanceKm)} km</div>
+              </div>
+              <div class="stop-times">
+                <div class="stop-time-sched">${escapeHtml(stop.scheduledTime)}</div>
+                <div class="stop-time-live">${escapeHtml(stop.liveTime)}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('footerLoc').textContent = bus.status; // textContent is safe
+    }
+
+    function renderUpdatedAgo() {
+      if (!lastUpdatedAt) return;
+      const secs = Math.round((Date.now() - lastUpdatedAt) / 1000);
+      const label = secs < 5 ? 'just now' : `Updated ${secs}s ago`;
+      document.getElementById('footerUpdated').textContent = label;
+    }
+
+    async function load() {
+      try {
+        const data = await Kahe.api('/api/bus');
+        buses = data.buses;
+        if (selectedId === null && buses.length > 0) {
+          selectedId = buses[0].id;
+        }
+        lastUpdatedAt = Date.now();
+        renderSelector();
+        renderDetail();
+        renderUpdatedAgo();
+      } catch (err) {
+        const errorEl = document.createElement('span');
+        errorEl.className = 'error';
+        errorEl.textContent = err.message;
+        document.getElementById('timeline').replaceChildren(errorEl);
+      }
+    }
+
+    document.getElementById('refreshBtn').addEventListener('click', load);
+
+    load();
+    setInterval(load, 5000);
+    setInterval(renderUpdatedAgo, 1000);
+  </script>
+</body>
+</html>  <style>
+  body.bus-page { background: transparent; color: var(--ink); }
+  .bus-topbar, .bus-select-row, .timeline-wrap { max-width: 600px; margin-left: auto; margin-right: auto; }
+  .bus-topbar {
+    background: rgba(248, 251, 252, 0.62);
+    backdrop-filter: blur(26px) saturate(135%);
+    -webkit-backdrop-filter: blur(26px) saturate(135%);
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid rgba(255,255,255,0.78);
+    box-shadow: 0 1px 0 rgba(15,118,110,0.06), 0 10px 28px rgba(24,39,46,0.05);
+    position: sticky;
+    top: 0;
+    z-index: 40;
+  }
+  .bus-topbar a { color: var(--ink-soft); text-decoration: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: rgba(255,255,255,0.5); border: 1px solid rgba(15,118,110,0.12); box-shadow: inset 0 1px 0 rgba(255,255,255,0.92); transition: all 220ms cubic-bezier(0.2,0.8,0.2,1); }
+  .bus-topbar a:hover { background: rgba(255,255,255,0.86); color: var(--primary); transform: translateY(-1px); box-shadow: 0 6px 14px rgba(15,118,110,0.08), inset 0 1px 0 rgba(255,255,255,1); }
+  .bus-topbar .title { font-weight: 700; font-size: 1.02rem; color: var(--ink); font-family: 'Outfit', 'DM Sans', sans-serif; }
+  .bus-topbar .subtitle { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+
+  .bus-select-row {
+    display: flex;
+    gap: 8px;
+    padding: 14px 16px 10px;
+    overflow-x: auto;
+  }
+  .bus-chip {
+    border: 1px solid rgba(30,43,50,0.12);
+    background: rgba(255,255,255,0.58);
+    color: #55666e;
+    border-radius: 999px;
+    padding: 8px 18px;
+    font-weight: 700;
+    font-size: 0.88rem;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.92);
+    transition: all 220ms cubic-bezier(0.2,0.8,0.2,1);
+    font-family: 'DM Sans', sans-serif;
+  }
+  .bus-chip:hover { background: rgba(255,255,255,0.88); border-color: rgba(15,118,110,0.18); color: var(--primary); transform: translateY(-1px); }
+  .bus-chip.active {
+    background: linear-gradient(180deg, rgba(232, 248, 246, 0.96), rgba(220, 243, 244, 0.9));
+    border-color: rgba(15,118,110,0.24);
+    color: #0f6f68;
+    box-shadow: 0 2px 8px rgba(15,118,110,0.1), inset 0 1px 0 rgba(255,255,255,0.95);
+  }
+
+  .timeline-wrap { padding: 8px 16px 190px 16px; }
+
+  .stop-row {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    padding-left: 28px;
+    min-height: 72px;
+  }
+  .stop-row .track-line {
+    position: absolute;
+    left: 7px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: rgba(30,43,50,0.12);
+  }
+  .stop-row:first-child .track-line { top: 10px; }
+  .stop-row:last-child .track-line { bottom: calc(100% - 10px); }
+
+  .stop-dot {
+    position: absolute;
+    left: 0;
+    top: 6px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: rgba(248,251,252,0.92);
+    border: 2px solid rgba(120,140,146,0.35);
+    z-index: 2;
+    box-shadow: 0 1px 2px rgba(24,39,46,0.06);
+    transition: all 220ms ease;
+  }
+  .stop-dot.passed { border-color: #14a39a; background: #14a39a; box-shadow: 0 0 0 3px rgba(20,163,154,0.12); }
+  .stop-dot.final.passed { border-color: #0f766e; background: #0f766e; box-shadow: 0 0 0 3px rgba(15,118,110,0.12); }
+  .stop-dot.current {
+    border-color: #22b8cf;
+    background: #67dceb;
+    box-shadow: 0 0 0 4px rgba(34, 184, 207, 0.16);
+  }
+
+  .stop-main {
+    flex: 1;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding-bottom: 18px;
+    border-bottom: 1px solid rgba(30,43,50,0.08);
+  }
+  .stop-info { padding-left: 12px; }
+  .stop-name { font-weight: 600; font-size: 0.95rem; font-style: normal; color: var(--ink); }
+  .stop-meta { font-size: 0.78rem; color: var(--muted); margin-top: 3px; }
+
+  .stop-times { text-align: right; padding-left: 8px; }
+  .stop-time-sched { font-weight: 700; font-size: 0.9rem; color: #4a5f66; }
+  .stop-time-live { font-size: 0.84rem; color: #0f766e; margin-top: 2px; font-weight: 600; }
+
+  .bus-live-badge {
+    position: absolute;
+    left: -10px;
+    top: -6px;
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.92), rgba(230,247,247,0.9));
+    border: 1px solid rgba(15,118,110,0.14);
+    box-shadow: 0 4px 10px rgba(15,118,110,0.12);
+    z-index: 3;
+  }
+
+  .status-footer {
+    position: fixed;
+    bottom: calc(var(--nav-height, 76px) + max(8px, env(safe-area-inset-bottom, 0px)));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(calc(100% - 24px), calc(var(--app-width) - 8px));
+    background: rgba(251, 253, 253, 0.7);
+    backdrop-filter: blur(26px) saturate(140%);
+    -webkit-backdrop-filter: blur(26px) saturate(140%);
+    padding: 14px 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border: 1px solid rgba(255,255,255,0.88);
+    border-radius: 20px;
+    box-shadow: 0 12px 30px rgba(24,39,46,0.1), inset 0 1px 0 rgba(255,255,255,0.96);
+    z-index: 30;
+  }
+  body.staff-view .status-footer { bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
+  .status-footer .loc { color: #0f766e; font-weight: 700; font-size: 0.95rem; }
+  .status-footer .updated { color: var(--muted); font-size: 0.75rem; margin-top: 3px; }
+  .refresh-btn {
+    background: linear-gradient(180deg, rgba(255,255,255,0.92), rgba(241,248,248,0.88));
+    border: 1px solid rgba(15,118,110,0.14);
+    color: #0f6f68;
+    width: 42px;
+    height: 42px;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(24,39,46,0.06), inset 0 1px 0 rgba(255,255,255,1);
+    transition: all 220ms cubic-bezier(0.2,0.8,0.2,1);
+  }
+  .refresh-btn:hover { transform: translateY(-1px) rotate(-20deg); background: #fff; border-color: rgba(15,118,110,0.24); box-shadow: 0 8px 16px rgba(15,118,110,0.1), inset 0 1px 0 rgba(255,255,255,1); }
+  .refresh-btn:active { transform: translateY(0); }
+  </style> html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bus Tracking - KAMPUS</title>
+<link rel="stylesheet" href="/shared/style.css">
+<style>
+  body.bus-page { background: transparent; color: var(--ink); }
+  .bus-topbar, .bus-select-row, .timeline-wrap { max-width: 600px; margin-left: auto; margin-right: auto; }
+  .bus-topbar {
+    background: rgba(248, 251, 252, var(--glass-alpha-soft));
+    backdrop-filter: blur(calc(var(--blur-strength) + 4px)) saturate(135%);
+    -webkit-backdrop-filter: blur(calc(var(--blur-strength) + 4px)) saturate(135%);
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 1px 0 rgba(15,118,110,0.08), 0 10px 28px rgba(24,39,46,0.05);
+    position: sticky;
+    top: 0;
+    z-index: 40;
+  }
+  .bus-topbar a { color: var(--ink-soft); text-decoration: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: rgba(255,255,255,0.5); border: 1px solid rgba(15,118,110,0.12); box-shadow: inset 0 1px 0 rgba(255,255,255,0.92); transition: all 220ms cubic-bezier(0.2,0.8,0.2,1); font-size: 1.1rem; }
+  .bus-topbar a:hover { background: rgba(255,255,255,0.86); color: var(--primary); transform: translateY(-1px); box-shadow: 0 6px 14px rgba(15,118,110,0.08), inset 0 1px 0 rgba(255,255,255,1); }
+  .bus-topbar .title { font-weight: 700; font-size: 1.02rem; color: var(--ink); font-family: 'Outfit', 'DM Sans', sans-serif; }
+  .bus-topbar .subtitle { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+
+  .bus-select-row { display: flex; gap: 8px; padding: 14px 16px 10px; overflow-x: auto; }
+  .bus-chip {
+    border: 1px solid var(--border-subtle);
+    background: rgba(255,255,255,0.58);
+    color: #55666e;
+    border-radius: 999px;
+    padding: 8px 18px;
+    font-weight: 700;
+    font-size: 0.88rem;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.92);
+    transition: all 220ms cubic-bezier(0.2,0.8,0.2,1);
+    font-family: 'DM Sans', sans-serif;
+  }
+  .bus-chip:hover { background: rgba(255,255,255,0.88); border-color: rgba(15,118,110,0.18); color: var(--primary); transform: translateY(-1px); }
+  .bus-chip.active {
+    background: linear-gradient(180deg, rgba(232, 248, 246, 0.96), rgba(220, 243, 244, 0.9));
+    border-color: rgba(15,118,110,0.24);
+    color: #0f6f68;
+    box-shadow: 0 2px 8px rgba(15,118,110,0.1), inset 0 1px 0 rgba(255,255,255,0.95);
+  }
+
+  .timeline-wrap { padding: 8px 16px 190px 16px; }
+  .stop-row { position: relative; display: flex; align-items: flex-start; padding-left: 28px; min-height: 72px; }
+  .stop-row .track-line { position: absolute; left: 7px; top: 0; bottom: 0; width: 2px; background: rgba(15,118,110,0.14); }
+  .stop-row:first-child .track-line { top: 10px; }
+  .stop-row:last-child .track-line { bottom: calc(100% - 10px); }
+
+  .stop-dot { position: absolute; left: 0; top: 6px; width: 16px; height: 16px; border-radius: 50%; background: rgba(248,251,252,0.95); border: 2px solid rgba(120,145,150,0.35); z-index: 2; box-shadow: 0 1px 2px rgba(24,39,46,0.06); }
+  .stop-dot.passed { border-color: #14a39a; background: #14a39a; box-shadow: 0 0 0 3px rgba(20,163,154,0.14); }
+  .stop-dot.final.passed { border-color: #1f8a5f; background: #1f8a5f; box-shadow: 0 0 0 3px rgba(31,138,95,0.14); }
+  .stop-dot.current { border-color: #22b8cf; background: #67e8f9; box-shadow: 0 0 0 4px rgba(34,184,207,0.16); }
+
+  .stop-main { flex: 1; display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 18px; border-bottom: 1px solid var(--border-subtle); }
+  .stop-info { padding-left: 12px; }
+  .stop-name { font-weight: 600; font-size: 0.95rem; font-style: normal; color: var(--ink); }
+  .stop-meta { font-size: 0.78rem; color: var(--muted); margin-top: 3px; }
+  .stop-times { text-align: right; padding-left: 8px; }
+  .stop-time-sched { font-weight: 700; font-size: 0.9rem; color: var(--ink-soft); }
+  .stop-time-live { font-size: 0.84rem; color: #0f766e; margin-top: 2px; font-weight: 600; }
+
+  .bus-live-badge { position: absolute; left: -7px; top: -2px; z-index: 3; filter: drop-shadow(0 2px 6px rgba(15,118,110,0.25)); }
+
+  .status-footer {
+    position: fixed;
+    bottom: calc(var(--nav-height, 74px) + max(8px, env(safe-area-inset-bottom, 0px)));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(calc(100% - 24px), calc(var(--app-width) - 8px));
+    background: rgba(251, 253, 253, var(--glass-alpha-soft));
+    backdrop-filter: blur(calc(var(--blur-strength) + 2px)) saturate(135%);
+    -webkit-backdrop-filter: blur(calc(var(--blur-strength) + 2px)) saturate(135%);
+    padding: 14px 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,0.9);
+    z-index: 30;
+  }
+  body.staff-view .status-footer { bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
+  .status-footer .loc { color: #0f766e; font-weight: 700; font-size: 0.95rem; }
+  .status-footer .updated { color: var(--muted); font-size: 0.75rem; margin-top: 3px; }
+  .refresh-btn {
+    background: linear-gradient(180deg, rgba(255,255,255,0.9), rgba(240,248,248,0.85));
+    border: 1px solid rgba(15,118,110,0.14);
+    color: #0f766e;
+    width: 42px; height: 42px; border-radius: 14px;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(24,39,46,0.06), inset 0 1px 0 rgba(255,255,255,1);
+    transition: all 180ms ease;
+  }
+  .refresh-btn:hover { transform: translateY(-1px); background: #fff; border-color: rgba(15,118,110,0.24); }
+
+  /* Dark mode bus overrides */
+  html[data-theme="dark"] .bus-topbar { background: rgba(18,28,31,var(--glass-alpha-soft)); }
+  html[data-theme="dark"] .bus-topbar a { background: rgba(30,46,50,0.7); border-color: rgba(80,200,195,0.16); color: #cfe0e3; }
+  html[data-theme="dark"] .bus-chip { background: rgba(30,46,50,0.72); color: #b8cbcf; border-color: rgba(120,190,190,0.14); }
+  html[data-theme="dark"] .bus-chip.active { background: linear-gradient(180deg, rgba(28,70,72,0.95), rgba(22,58,60,0.9)); color: #7ee6dc; border-color: rgba(60,200,190,0.28); }
+  html[data-theme="dark"] .stop-dot { background: #1a2629; }
+  html[data-theme="dark"] .status-footer { background: rgba(22,34,37,var(--glass-alpha-soft)); border-color: rgba(120,190,190,0.16); }
+  html[data-theme="dark"] .status-footer .loc { color: #5ed8cc; }
+  html[data-theme="dark"] .refresh-btn { background: linear-gradient(180deg, rgba(44,62,66,0.9), rgba(34,50,54,0.9)); color: #7ee6dc; border-color: rgba(80,200,195,0.18); }
+  html[data-theme="dark"] .stop-time-live { color: #5ed8cc; }
+  html[data-glass="off"] .bus-topbar, html[data-glass="off"] .status-footer { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  html[data-glass="off"] .bus-topbar { background: #f7fafa; }
+  html[data-glass="off"] .status-footer { background: #f8fbfb; }
+  html[data-theme="dark"][data-glass="off"] .bus-topbar, html[data-theme="dark"][data-glass="off"] .status-footer { background: #161f22; }
+</style>
+</head>
+<body class="bus-page">
+  <div class="bus-topbar">
+    <a href="/index.html">&larr;</a>
+    <div>
+      <div class="title" id="routeTitle">Bus Tracking</div>
+      <div class="subtitle" id="routeSubtitle">Loading...</div>
+    </div>
+  </div>
+
+  <div class="bus-select-row" id="busSelectRow"></div>
+
+  <div class="timeline-wrap" id="timeline"></div>
+
+  <div class="status-footer">
+    <div>
+      <div class="loc" id="footerLoc">—</div>
+      <div class="updated" id="footerUpdated">—</div>
+    </div>
+    <button class="refresh-btn" id="refreshBtn" aria-label="Refresh bus status">
+      <svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M6.5 9A6 6 0 0 1 18 7l2 2"/><path d="M17.5 15A6 6 0 0 1 6 17l-2-2"/></svg>
+    </button>
+  </div>
+
+  <script src="/shared/auth.js"></script>
+  <script src="/shared/nav.js"></script>
+  <script>
+    Kahe.requireLogin();
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>'"]/g, character => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+      }[character]));
+    }
+
+    let buses = [];
+    let selectedId = null;
+    let lastUpdatedAt = null;
+
+    function renderSelector() {
+      const row = document.getElementById('busSelectRow');
+      row.innerHTML = buses.map(b => `
+        <button class="bus-chip ${b.id === selectedId ? 'active' : ''}" data-id="${b.id}">
+          ${escapeHtml(b.busNumber)}
+        </button>
+      `).join('');
+      row.querySelectorAll('.bus-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedId = Number(btn.dataset.id);
+          renderSelector();
+          renderDetail();
+        });
+      });
+    }
+
+    function renderDetail() {
+      const bus = buses.find(b => b.id === selectedId);
+      if (!bus) return;
+
+      document.getElementById('routeTitle').textContent = `${bus.busNumber} - ${bus.routeName}`;
+      document.getElementById('routeSubtitle').textContent =
+        bus.delayMinutes > 0 ? `Running ~${bus.delayMinutes} min behind schedule` : 'On schedule';
+      // textContent above is safe; the template strings below are escaped.
+
+      const maxIndex = bus.stops.length - 1;
+      const timeline = document.getElementById('timeline');
+      timeline.innerHTML = bus.stops.map((stop, idx) => {
+        const isFinal = idx === maxIndex;
+        const isCurrent = idx === bus.currentStopIndex && bus.position < maxIndex;
+        return `
+          <div class="stop-row">
+            <div class="track-line"></div>
+            <div class="stop-dot ${stop.passed ? 'passed' : ''} ${isFinal ? 'final' : ''} ${isCurrent ? 'current' : ''}"></div>
+            ${isCurrent ? '<div class="bus-live-badge" aria-hidden="true"><svg viewBox="0 0 24 24" style="width:18px;height:18px;stroke:#0f766e;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M7 4h10a3 3 0 0 1 3 3v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a3 3 0 0 1 3-3Z"/><path d="M4 10h16"/><path d="M8 18v2"/><path d="M16 18v2"/><circle cx="8.5" cy="14.5" r="1" fill="#0f766e" stroke="none"/><circle cx="15.5" cy="14.5" r="1" fill="#0f766e" stroke="none"/></svg></div>' : ''}
             <div class="stop-main">
               <div class="stop-info">
                 <div class="stop-name">${escapeHtml(stop.stopName)}</div>

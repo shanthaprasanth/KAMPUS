@@ -3,33 +3,53 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Pickup Scanner -KAMPUS</title>
+<title>Pickup Scanner - KAMPUS</title>
+<script src="/shared/theme.js"></script>
 <link rel="stylesheet" href="/shared/style.css">
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 </head>
 <body>
   <div class="topbar">
-    <a href="/index.html">&larr; KAMPUS</a>
-    <span>Staff Pickup Scanner</span>
+    <a class="brand" href="/index.html">KAMPUS</a>
+    <div class="nav">
+      <a href="/canteen/manage-menu.html">Menu</a>
+      <a href="/settings/index.html">Settings</a>
+    </div>
   </div>
   <div class="container">
-    <div class="card">
-      <h1>Scan Pickup QR</h1>
-      <div id="reader" style="width:100%; max-width:400px; margin:0 auto;"></div>
-      <p class="muted" id="scanHint">Point the camera at the student's QR code.</p>
+    <div class="card scan-shell">
+      <p class="eyebrow">PICKUP VERIFICATION</p>
+      <h1>Scan Pickup Code</h1>
+      <p class="muted" style="margin-top:-2px;">Scan a student's QR code or Code 128 barcode. The camera stays off until you start it, and it stops automatically after each scan.</p>
+
+      <div class="scanner-viewport">
+        <div id="reader" aria-label="Camera scanner"></div>
+      </div>
+
+      <div class="scan-meta">
+        <span class="meta-chip" id="scannerStateChip">Camera: off</span>
+        <span class="meta-chip">Formats: QR + Code 128</span>
+      </div>
+      <p class="muted scan-status" id="scanHint">Press “Start camera” to scan the next order.</p>
+      <div class="scan-actions">
+        <button class="btn" id="startScanBtn" type="button">Start camera</button>
+        <button class="btn secondary" id="stopScanBtn" type="button" style="display:none;">Stop camera</button>
+      </div>
     </div>
 
-    <div class="card" id="resultCard" style="display:none;">
+    <div class="card result-card" id="resultCard" style="display:none;">
+      <p class="eyebrow" id="resultEyebrow">SCAN RESULT</p>
       <h2 id="resultTitle"></h2>
+      <p class="muted" id="resultMessage"></p>
       <div id="resultBody"></div>
-      <button class="btn" id="scanAgainBtn" style="margin-top:12px;">Scan Next</button>
+      <div class="scan-actions" id="resultActions"></div>
     </div>
 
     <div class="card">
       <div class="section-heading">
         <div>
           <h2>All Canteen Orders</h2>
-          <p class="muted">Live list of student orders and their pickup status.</p>
+          <p class="muted">Live list of student orders and their pickup/payment status.</p>
         </div>
         <button class="btn secondary refresh-orders" id="refreshOrdersBtn" type="button">Refresh</button>
       </div>
@@ -49,9 +69,27 @@
 
     <div class="card">
       <h2>Manual entry (fallback)</h2>
-      <p class="muted">If the camera isn't available, paste the token manually.</p>
-      <input id="manualToken" placeholder="Paste QR token here">
-      <button class="btn secondary" id="manualVerifyBtn">Verify</button>
+      <p class="muted">If camera scanning is unavailable, paste the pickup token from the student's code.</p>
+      <input id="manualToken" placeholder="Paste pickup token here">
+      <button class="btn secondary" id="manualVerifyBtn" type="button">Lookup code</button>
+    </div>
+  </div>
+
+  <div class="scan-overlay" id="successOverlay" aria-hidden="true">
+    <div class="scan-overlay-card" role="dialog" aria-modal="true" aria-labelledby="successTitle">
+      <div class="success-check" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path class="check-path" d="M5 12.5 10 17l9-10"/></svg>
+      </div>
+      <p class="eyebrow" style="justify-content:center;">PICKUP CONFIRMED</p>
+      <h2 id="successTitle">Pickup Completed</h2>
+      <p class="success-order" id="successOrder"></p>
+      <p class="success-meta" id="successStudent"></p>
+      <p class="success-meta" id="successTime"></p>
+      <p class="success-meta" id="successTotal"></p>
+      <div class="overlay-actions">
+        <button class="btn" id="scanNextBtn" type="button">Scan Next Order</button>
+      </div>
+      <p class="countdown" id="successCountdown">Returning to scanner in 3 seconds…</p>
     </div>
   </div>
 
@@ -64,17 +102,756 @@
       throw new Error('unauthorized');
     }
 
-    let scanner;
+    // Scanner state. The Html5Qrcode instance is reused across scans to avoid
+    // repeated DOM/library setup; only the camera stream is started/stopped.
+    // All start/stop operations are serialized to prevent overlapping camera sessions.
+    let scanner = null;
+    let scannerStarting = false;
+    let scannerRunning = false;
+    let scannerOp = Promise.resolve(); // serializes camera lifecycle operations
     let isProcessing = false;
+    let scanSessionId = 0; // invalidates stale callbacks after stop/restart
+    let pendingToken = null;
+    let pendingLookup = null;
+    let successTimer = null;
+    let successInterval = null;
+    let lastScanValue = '';
+    let lastScanAt = 0;
+    let lastLookupError = null; // { token, result } to avoid duplicate lookup requests
+    let preferredCameraId = null; // cached after first successful camera selection
+
+    // Performance instrumentation (use performance.now()). Visible in console and
+    // surfaced in the status line after a scan so real devices can be measured.
+    const scanPerf = {
+      startClickAt: 0,
+      cameraReadyAt: 0,
+      firstDetectAt: 0,
+      lookupDoneAt: 0,
+      renderedAt: 0,
+      last: null
+    };
+
+    function markPerf(key) {
+      scanPerf[key] = performance.now();
+    }
+
+    function logPerf(label, ms) {
+      if (!Number.isFinite(ms)) return;
+      console.info(`[scanner-perf] ${label}: ${ms.toFixed(1)} ms`);
+    }
+
+    function finalizeScanPerf() {
+      const p = scanPerf;
+      const metrics = {
+        startToCameraReady: (p.cameraReadyAt && p.startClickAt) ? (p.cameraReadyAt - p.startClickAt) : null,
+        cameraReadyToDetect: (p.firstDetectAt && p.cameraReadyAt) ? (p.firstDetectAt - p.cameraReadyAt) : null,
+        detectToLookup: (p.lookupDoneAt && p.firstDetectAt) ? (p.lookupDoneAt - p.firstDetectAt) : null,
+        lookupToRendered: (p.renderedAt && p.lookupDoneAt) ? (p.renderedAt - p.lookupDoneAt) : null,
+        detectToRendered: (p.renderedAt && p.firstDetectAt) ? (p.renderedAt - p.firstDetectAt) : null
+      };
+      p.last = metrics;
+      logPerf('start -> camera ready', metrics.startToCameraReady);
+      logPerf('camera ready -> first detection', metrics.cameraReadyToDetect);
+      logPerf('detection -> lookup response', metrics.detectToLookup);
+      logPerf('lookup response -> details rendered', metrics.lookupToRendered);
+      logPerf('detection -> details rendered (total)', metrics.detectToRendered);
+      return metrics;
+    }
+
+    function perfSummaryText(metrics) {
+      if (!metrics) return '';
+      const parts = [];
+      if (Number.isFinite(metrics.cameraReadyToDetect)) parts.push(`ready→detect ${metrics.cameraReadyToDetect.toFixed(0)}ms`);
+      if (Number.isFinite(metrics.detectToLookup)) parts.push(`detect→lookup ${metrics.detectToLookup.toFixed(0)}ms`);
+      if (Number.isFinite(metrics.lookupToRendered)) parts.push(`lookup→UI ${metrics.lookupToRendered.toFixed(0)}ms`);
+      if (Number.isFinite(metrics.detectToRendered)) parts.push(`total ${metrics.detectToRendered.toFixed(0)}ms`);
+      return parts.length ? `Timing: ${parts.join(' · ')}` : '';
+    }
 
     function escapeHtml(value) {
-      return String(value).replace(/[&<>'"]/g, character => ({
+      return String(value ?? '').replace(/[&<>'"]/g, (character) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
       }[character]));
     }
 
     function formatStatus(status) {
-      return status.replace('_', ' ');
+      return String(status || '').replace(/_/g, ' ');
+    }
+
+    function formatDate(value) {
+      if (!value) return '';
+      const date = new Date(String(value).replace(' ', 'T'));
+      return Number.isFinite(date.getTime())
+        ? date.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+        : String(value);
+    }
+
+    function formatMoney(value) {
+      const num = Number(value);
+      return Number.isFinite(num) ? `₹${num}` : '₹0';
+    }
+
+    function setScannerState(label) {
+      document.getElementById('scannerStateChip').textContent = `Camera: ${label}`;
+      document.getElementById('startScanBtn').style.display = scannerRunning || scannerStarting ? 'none' : 'inline-flex';
+      document.getElementById('stopScanBtn').style.display = scannerRunning || scannerStarting ? 'inline-flex' : 'none';
+    }
+
+    function setScanHint(text) {
+      document.getElementById('scanHint').textContent = text || '';
+    }
+
+    function yieldToUI() {
+      // Let the browser paint status updates before heavier work continues.
+      return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+    }
+
+    function isSecureCameraContext() {
+      if (window.isSecureContext === true) return true;
+      const host = window.location.hostname;
+      return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+    }
+
+    function cameraErrorInfo(err) {
+      const name = err?.name || '';
+      const message = String(err?.message || err || '');
+      const lower = `${name} ${message}`.toLowerCase();
+
+      if (!isSecureCameraContext()) {
+        return {
+          title: 'Camera requires a secure connection',
+          message: 'Camera access needs HTTPS or localhost. http://localhost:3000 works locally, but a phone opening this app over plain LAN HTTP (for example http://<laptop-ip>:3000) may be blocked by the browser. Use HTTPS for LAN/mobile testing.',
+          detail: message || 'Insecure context'
+        };
+      }
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || lower.includes('permission denied') || lower.includes('not allowed')) {
+        return {
+          title: 'Camera permission denied',
+          message: 'Allow camera access for this site in your browser settings, then press “Try camera again”.',
+          detail: message || name
+        };
+      }
+      if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || lower.includes('requested device not found') || lower.includes('no camera')) {
+        return {
+          title: 'No camera found',
+          message: 'No camera device was detected. Connect/enable a camera or use manual entry below.',
+          detail: message || name
+        };
+      }
+      if (name === 'NotReadableError' || name === 'TrackStartError' || lower.includes('in use') || lower.includes('could not start video source') || lower.includes('device in use')) {
+        return {
+          title: 'Camera is busy or unavailable',
+          message: 'Another app or browser tab may be using the camera. Close other camera apps/tabs and try again.',
+          detail: message || name
+        };
+      }
+      if (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError' || lower.includes('overconstrained')) {
+        return {
+          title: 'Camera constraints not supported',
+          message: 'This camera does not support the requested settings. Try again; the scanner will use a compatible camera mode.',
+          detail: message || name
+        };
+      }
+      if (name === 'AbortError') {
+        return {
+          title: 'Camera start was interrupted',
+          message: 'Camera startup was interrupted. Press “Try camera again”.',
+          detail: message || name
+        };
+      }
+      if (lower.includes('https') || lower.includes('secure context')) {
+        return {
+          title: 'Camera requires a secure connection',
+          message: 'Camera access needs HTTPS or localhost. Use https:// for LAN/mobile access.',
+          detail: message || name
+        };
+      }
+      return {
+        title: 'Camera could not start',
+        message: 'The camera could not be started. You can retry the camera or use manual entry below. No pickup was marked as collected.',
+        detail: message || name || 'Unknown camera error'
+      };
+    }
+
+    function showResult({ tone, title, message, bodyHtml = '', actionsHtml = '' }) {
+      const card = document.getElementById('resultCard');
+      card.style.display = 'block';
+      card.className = `card result-card ${tone || ''}`.trim();
+      document.getElementById('resultEyebrow').textContent = tone === 'is-success' ? 'READY TO CONFIRM' : 'SCAN RESULT';
+      document.getElementById('resultTitle').textContent = title;
+      document.getElementById('resultMessage').textContent = message || '';
+      document.getElementById('resultBody').innerHTML = bodyHtml;
+      document.getElementById('resultActions').innerHTML = actionsHtml;
+      bindResultActions();
+      // Measure "lookup response -> order details displayed" at next paint.
+      if (scanPerf.lookupDoneAt && !scanPerf.renderedAt) {
+        requestAnimationFrame(() => {
+          markPerf('renderedAt');
+          const metrics = finalizeScanPerf();
+          const summary = perfSummaryText(metrics);
+          if (summary) {
+            const hint = document.getElementById('scanHint');
+            if (hint && !/Timing:/.test(hint.textContent)) {
+              hint.textContent = `${hint.textContent} ${summary}`.trim();
+            }
+            console.info('[scanner-perf] summary', metrics);
+          }
+        });
+      }
+    }
+
+    function hideResult() {
+      const card = document.getElementById('resultCard');
+      card.style.display = 'none';
+      document.getElementById('resultBody').innerHTML = '';
+      document.getElementById('resultActions').innerHTML = '';
+      pendingToken = null;
+      pendingLookup = null;
+    }
+
+    function detailsHtml(data) {
+      const items = Array.isArray(data.items) ? data.items : [];
+      const itemsHtml = items.length
+        ? `<div class="item-list">${items.map((i) => `<div class="cart-item"><span>${escapeHtml(i.name)} × ${escapeHtml(i.qty)}</span><span>${escapeHtml(formatMoney(i.qty * i.price_each))}</span></div>`).join('')}</div>`
+        : '<p class="muted">No items found.</p>';
+
+      const rows = [
+        ['Order', escapeHtml(data.orderNumber || `#${data.orderId || ''}`)],
+        ['Student', escapeHtml(data.student?.name || 'Student')],
+        ['Order status', `<span class="status-pill ${escapeHtml(data.orderStatus || 'pending')}">${escapeHtml(formatStatus(data.orderStatus || 'unknown'))}</span>`],
+        ['Payment', `<span class="status-pill ${escapeHtml(data.paymentStatus || 'pending')}">${escapeHtml(formatStatus(data.paymentStatus || 'unknown'))}</span>`],
+        ['Total', escapeHtml(formatMoney(data.total))]
+      ];
+      if (data.expiresAt) rows.push(['Pickup deadline', escapeHtml(formatDate(data.expiresAt))]);
+      if (data.pickedUpAt) rows.push(['Collected at', escapeHtml(formatDate(data.pickedUpAt))]);
+      if (data.message) rows.push(['Note', escapeHtml(data.message)]);
+
+      return `
+        <div class="verification-details">
+          ${rows.map(([label, value]) => `<div class="detail-row"><span class="detail-label">${label}</span><span class="detail-value">${value}</span></div>`).join('')}
+        </div>
+        ${itemsHtml}
+      `;
+    }
+
+    function clearSuccessTimers() {
+      clearTimeout(successTimer);
+      clearInterval(successInterval);
+      successTimer = null;
+      successInterval = null;
+    }
+
+    function hideSuccessOverlay() {
+      clearSuccessTimers();
+      const overlay = document.getElementById('successOverlay');
+      overlay.classList.remove('show');
+      overlay.setAttribute('aria-hidden', 'true');
+    }
+
+    function showSuccessOverlay(data) {
+      clearSuccessTimers();
+      document.getElementById('successOrder').textContent = `Order ${data.orderNumber || `#${data.orderId}`}`;
+      document.getElementById('successStudent').textContent = data.student?.name ? `Student: ${data.student.name}` : '';
+      document.getElementById('successTime').textContent = data.pickedUpAt ? `Collected at: ${formatDate(data.pickedUpAt)}` : `Collected at: ${formatDate(new Date().toISOString())}`;
+      document.getElementById('successTotal').textContent = `Total: ${formatMoney(data.total)} · Payment: ${formatStatus(data.paymentStatus || 'paid')}`;
+      const overlay = document.getElementById('successOverlay');
+      overlay.classList.add('show');
+      overlay.setAttribute('aria-hidden', 'false');
+
+      let remaining = 3;
+      const countdown = document.getElementById('successCountdown');
+      countdown.textContent = `Returning to scanner in ${remaining} seconds…`;
+      successInterval = setInterval(() => {
+        remaining -= 1;
+        if (remaining > 0) countdown.textContent = `Returning to scanner in ${remaining} seconds…`;
+      }, 1000);
+      successTimer = setTimeout(() => {
+        hideSuccessOverlay();
+        resetToScanReady();
+      }, 3000);
+    }
+
+    function stopLingeringVideoTracks() {
+      // Safety net: ensure no orphaned camera tracks remain after stop/clear.
+      document.querySelectorAll('#reader video').forEach((video) => {
+        const stream = video.srcObject;
+        if (stream && typeof stream.getTracks === 'function') {
+          stream.getTracks().forEach((track) => { try { track.stop(); } catch (_) {} });
+        }
+        video.srcObject = null;
+      });
+    }
+
+    async function stopScanner(options = {}) {
+      const { discardInstance = false } = options;
+      const run = async () => {
+        scanSessionId += 1; // invalidate any in-flight decode callback
+        const current = scanner;
+        const wasRunning = scannerRunning;
+        const wasStarting = scannerStarting;
+        scannerRunning = false;
+        scannerStarting = false;
+
+        if (current) {
+          // Pause first to halt decode callbacks before stopping the stream.
+          try { if (typeof current.pause === 'function') current.pause(true); } catch (_) { /* not scanning */ }
+          // Stop if we believe it's running, or if the library reports it is scanning.
+          const shouldStop = wasRunning || wasStarting;
+          let isScanning = false;
+          try { isScanning = typeof current.isScanning === 'boolean' ? current.isScanning : false; } catch (_) { /* ignore */ }
+          if (shouldStop || isScanning) {
+            try {
+              await current.stop(); // stops camera + releases MediaStream tracks
+            } catch (_) {
+              // If stop fails (e.g. not running), ensure tracks are still released.
+              stopLingeringVideoTracks();
+            }
+          }
+        }
+
+        if (discardInstance && current) {
+          try { await current.clear(); } catch (_) { /* ignore */ }
+          if (scanner === current) scanner = null;
+        }
+        stopLingeringVideoTracks();
+        // If a start is in progress for a newer session, don't clobber its UI state.
+        if (!scannerStarting) setScannerState(scannerRunning ? 'on' : 'off');
+      };
+
+      // Serialize lifecycle operations to avoid start/stop races.
+      const queued = scannerOp.then(run, run);
+      scannerOp = queued.catch(() => {});
+      return queued;
+    }
+
+    async function resetToScanReady() {
+      hideSuccessOverlay();
+      hideResult();
+      isProcessing = false;
+      pendingToken = null;
+      pendingLookup = null;
+      lastScanValue = '';
+      lastScanAt = 0;
+      lastLookupError = null;
+      scanPerf.startClickAt = 0;
+      scanPerf.cameraReadyAt = 0;
+      scanPerf.firstDetectAt = 0;
+      scanPerf.lookupDoneAt = 0;
+      scanPerf.renderedAt = 0;
+      setScanHint('Camera is off. Press “Start camera” when you are ready to scan the next order.');
+      await stopScanner();
+    }
+
+    function getOrCreateScanner() {
+      if (scanner) return scanner;
+      if (!window.Html5Qrcode) return null;
+      // Keep formats explicit at construction time too (defensive; start() also sets them).
+      const formatsToSupport = [
+        Html5QrcodeSupportedFormats.QR_CODE,
+        Html5QrcodeSupportedFormats.CODE_128
+      ];
+      scanner = new Html5Qrcode('reader', {
+        // Prefer native BarcodeDetector when available (fast path). html5-qrcode 2.3.8
+        // checks this flag and uses BarcodeDetector for supported formats when present.
+        formatsToSupport,
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+        useBarCodeDetectorIfSupported: true,
+        verbose: false
+      });
+      return scanner;
+    }
+
+    async function discardScannerInstance(instance) {
+      const target = instance || scanner;
+      if (!target) return;
+      try { if (typeof target.pause === 'function') target.pause(true); } catch (_) { /* ignore */ }
+      try { if (target.isScanning) await target.stop(); } catch (_) { /* ignore */ }
+      try { await target.clear(); } catch (_) { /* ignore */ }
+      if (!instance || scanner === target) scanner = null;
+      stopLingeringVideoTracks();
+    }
+
+    function getScanTuning() {
+      // Tuning chosen for mobile + lower-end laptops:
+      // - 960x540 keeps QR readable but is materially cheaper to decode than 1280x720.
+      // - 15 fps is the most stable baseline in html5-qrcode/zxing-js camera loops;
+      //   higher FPS often increases dropped frames/CPU pressure on low-end devices.
+      // - qrbox is sized from the actual viewfinder so Code 128 gets enough width.
+      const cores = navigator.hardwareConcurrency || 4;
+      const memory = navigator.deviceMemory || 4;
+      const lowEnd = cores <= 4 || memory <= 4;
+      return {
+        fps: lowEnd ? 12 : 15,
+        qrboxMinEdgeRatio: 0.84,
+        maxQrboxWidth: 520,
+        maxQrboxHeight: 280,
+        minQrboxWidth: 240,
+        minQrboxHeight: 150,
+        videoConstraints: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 960 },
+          height: { ideal: 540 },
+          frameRate: { ideal: lowEnd ? 15 : 20, max: 30 }
+        },
+        // Keep a fallback if a device rejects the 960x540 hint.
+        fallbackVideoConstraints: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          frameRate: { ideal: 15, max: 30 }
+        }
+      };
+    }
+
+    function buildScanConfig() {
+      const tuning = getScanTuning();
+      // Scan a centered region instead of the full camera frame for faster decode.
+      // Wide rectangle is important for Code 128 (narrow bars need horizontal pixels).
+      return {
+        fps: tuning.fps,
+        qrbox: (viewfinderWidth, viewfinderHeight) => {
+          const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
+          const width = Math.max(tuning.minQrboxWidth, Math.min(Math.floor(viewfinderWidth * 0.9), Math.floor(minEdge * tuning.qrboxMinEdgeRatio) + 120, tuning.maxQrboxWidth));
+          const height = Math.max(tuning.minQrboxHeight, Math.min(Math.floor(minEdge * 0.52), tuning.maxQrboxHeight));
+          return { width, height };
+        },
+        // Do not force an aspect ratio; let the camera use its native mode.
+        rememberLastUsedCamera: true,
+        disableFlip: true, // rear/environment camera, no mirror needed
+        formatsToSupport: [
+          Html5QrcodeSupportedFormats.QR_CODE,
+          Html5QrcodeSupportedFormats.CODE_128
+        ]
+      };
+    }
+
+    async function startScanner() {
+      const run = async () => {
+        // This run is already serialized by scannerOp queue.
+        if (scannerStarting || isProcessing) return;
+        if (scannerRunning) return;
+
+        hideSuccessOverlay();
+        hideResult();
+        markPerf('startClickAt');
+        scanPerf.cameraReadyAt = 0;
+        scanPerf.firstDetectAt = 0;
+        scanPerf.lookupDoneAt = 0;
+        scanPerf.renderedAt = 0;
+        setScanHint('Starting camera…');
+        scannerStarting = true;
+        setScannerState('starting');
+
+        const startSessionId = ++scanSessionId; // invalidates stale callbacks from prior sessions
+
+        try {
+          if (!window.Html5Qrcode) {
+            throw Object.assign(new Error('Scanner library could not load.'), { name: 'LibraryLoadError' });
+          }
+          if (!isSecureCameraContext()) {
+            throw Object.assign(new Error('Insecure context: camera requires HTTPS or localhost.'), { name: 'InsecureContextError' });
+          }
+          if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+            throw Object.assign(new Error('This browser does not support camera access (getUserMedia unavailable).'), { name: 'CameraApiUnavailable' });
+          }
+
+          // Ensure any previous camera session is fully stopped before starting a new one.
+          // (Normally stopScanner() already did this; this is a defensive guard.)
+          const existing = scanner;
+          if (existing) {
+            try { if (typeof existing.pause === 'function') existing.pause(true); } catch (_) {}
+            try { if (existing.isScanning) await existing.stop(); } catch (_) {}
+          }
+          stopLingeringVideoTracks();
+          scannerRunning = false;
+
+          // Reuse instance when safe; if its state is questionable, recreate it.
+          let activeScanner = getOrCreateScanner();
+          if (activeScanner) {
+            let scanning = false;
+            try { scanning = !!activeScanner.isScanning; } catch (_) { scanning = false; }
+            if (scanning) {
+              // Should not happen after stop above, but recover by recreating.
+              await discardScannerInstance(activeScanner);
+              activeScanner = getOrCreateScanner();
+            }
+          }
+          if (!activeScanner) {
+            throw Object.assign(new Error('Scanner could not be initialized.'), { name: 'ScannerInitError' });
+          }
+
+          const config = buildScanConfig();
+          const tuning = getScanTuning();
+          // Camera selector must contain exactly 1 key for html5-qrcode@2.3.8
+          // (facingMode OR deviceId). Resolution goes in config.videoConstraints.
+          const cameraConstraints = preferredCameraId
+            ? { deviceId: { exact: preferredCameraId } }
+            : { facingMode: { ideal: 'environment' } };
+
+          const makeScanConfig = (videoConstraints) => ({
+            ...config,
+            // videoConstraints are passed through by html5-qrcode to getUserMedia.
+            videoConstraints
+          });
+
+          const onDecode = (decodedText, decodedResult) => {
+            // Synchronous guards prevent duplicate work from rapid callbacks.
+            if (startSessionId !== scanSessionId || isProcessing || !scannerRunning) return;
+            const text = String(decodedText || '').trim();
+            if (!text) return;
+            const now = Date.now();
+            if (text === lastScanValue && now - lastScanAt < 1500) return;
+            lastScanValue = text;
+            lastScanAt = now;
+            if (!scanPerf.firstDetectAt) markPerf('firstDetectAt');
+            const formatName = decodedResult?.result?.format?.formatName || 'detected';
+            // Fire-and-forget: handleScan owns async flow and its own guards.
+            void handleScan(text, formatName, startSessionId);
+          };
+          const onDecodeError = () => { /* ignore per-frame decode misses; no DOM work */ };
+
+          const startWithConstraints = async (constraints) => {
+            await activeScanner.start(cameraConstraints, makeScanConfig(constraints), onDecode, onDecodeError);
+          };
+
+          try {
+            await startWithConstraints(tuning.videoConstraints);
+          } catch (startErr) {
+            const name = startErr?.name || '';
+            const msg = String(startErr?.message || startErr || '').toLowerCase();
+            const constraintIssue = name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError' || msg.includes('overconstrained') || msg.includes('constraint');
+            if (!constraintIssue) throw startErr;
+            // Retry once with a safer resolution hint. If a cached deviceId caused the
+            // issue (camera unplugged/changed), fall back to facingMode selection.
+            console.warn('[scanner] Retrying camera start with fallback constraints', startErr);
+            try { if (activeScanner.isScanning) await activeScanner.stop(); } catch (_) {}
+            stopLingeringVideoTracks();
+            if (preferredCameraId) {
+              preferredCameraId = null;
+              try {
+                await activeScanner.start({ facingMode: { ideal: 'environment' } }, makeScanConfig(tuning.videoConstraints), onDecode, onDecodeError);
+              } catch (_) {
+                try { if (activeScanner.isScanning) await activeScanner.stop(); } catch (_) {}
+                stopLingeringVideoTracks();
+                await activeScanner.start({ facingMode: { ideal: 'environment' } }, makeScanConfig(tuning.fallbackVideoConstraints), onDecode, onDecodeError);
+              }
+            } else {
+              await startWithConstraints(tuning.fallbackVideoConstraints);
+            }
+          }
+
+          // Cache the actual camera deviceId for faster subsequent starts (single-key selector).
+          try {
+            const video = document.querySelector('#reader video');
+            const track = video?.srcObject?.getVideoTracks?.()[0];
+            const settings = track?.getSettings?.();
+            if (settings?.deviceId) preferredCameraId = settings.deviceId;
+          } catch (_) { /* ignore */ }
+
+          if (startSessionId !== scanSessionId) {
+            // A newer start/stop happened; do not mark this stale session running.
+            try { await activeScanner.stop(); } catch (_) {}
+            stopLingeringVideoTracks();
+            return;
+          }
+          scannerRunning = true;
+          scannerStarting = false;
+          markPerf('cameraReadyAt');
+          setScannerState('on');
+          const readyMs = scanPerf.startClickAt ? (scanPerf.cameraReadyAt - scanPerf.startClickAt) : null;
+          if (Number.isFinite(readyMs)) logPerf('start -> camera ready', readyMs);
+          setScanHint(Number.isFinite(readyMs)
+            ? `Camera active (${readyMs.toFixed(0)} ms). Point it at a QR code or barcode.`
+            : 'Camera active. Point it at a QR code or barcode.');
+        } catch (err) {
+          const info = cameraErrorInfo(err);
+          scannerStarting = false;
+          scannerRunning = false;
+          // If start fails in a bad state, discard the instance so next retry is clean.
+          try {
+            const current = scanner;
+            if (current) {
+              const msg = String(err?.message || err || '').toLowerCase();
+              const name = err?.name || '';
+              const shouldDiscard = !name || name === 'NotReadableError' || name === 'AbortError' || msg.includes('already') || msg.includes('transition');
+              if (shouldDiscard) await discardScannerInstance(current);
+            }
+          } catch (_) { /* ignore */ }
+          stopLingeringVideoTracks();
+          setScannerState('off');
+          setScanHint(`${info.message}`);
+          showResult({
+            tone: 'is-error',
+            title: info.title,
+            message: info.message,
+            bodyHtml: `<p class="muted">${escapeHtml(info.detail)}</p><p class="muted">You can retry the camera or use manual entry below. No pickup was marked as collected.</p>`,
+            actionsHtml: `
+              <button class="btn secondary" type="button" data-action="retry-camera">Try camera again</button>
+              <button class="btn secondary" type="button" data-action="manual-focus">Use manual entry</button>
+            `
+          });
+          console.warn('Scanner start failed:', err);
+        } finally {
+          // If we were superseded by a newer session, don't flip state incorrectly.
+          if (startSessionId === scanSessionId && !scannerRunning) {
+            scannerStarting = false;
+            setScannerState(scannerRunning ? 'on' : 'off');
+          }
+        }
+      };
+
+      const queued = scannerOp.then(run, run);
+      scannerOp = queued.catch(() => {});
+      return queued;
+    }
+
+    async function handleScan(token, formatName, sessionId) {
+      if (isProcessing) return;
+      if (sessionId !== scanSessionId) return;
+      isProcessing = true; // set synchronously before any await to block duplicate callbacks
+      const clean = String(token || '').trim();
+      if (!clean) {
+        isProcessing = false;
+        return;
+      }
+
+      // Pause decoding immediately, then stop the camera (camera must be off after detection).
+      const active = scanner;
+      if (active) {
+        try { if (typeof active.pause === 'function') active.pause(true); } catch (_) { /* ignore */ }
+      }
+      setScanHint(`Code detected (${formatName}). Verifying…`);
+      // Give the status text one paint opportunity before network/stop work continues.
+      await yieldToUI();
+      // Start lookup immediately; stop camera in parallel so verification is not delayed.
+      const lookupPromise = lookupToken(clean);
+      const stopPromise = stopScanner().catch((err) => {
+        console.warn('Scanner stop after detection failed:', err);
+      });
+      await Promise.allSettled([lookupPromise, stopPromise]);
+    }
+
+    async function lookupToken(token) {
+      const clean = String(token || '').trim();
+      if (!clean) {
+        isProcessing = false;
+        showResult({ tone: 'is-error', title: 'No code provided', message: 'Paste or scan a pickup code.', actionsHtml: '<button class="btn secondary" type="button" data-action="retry">Try again</button>' });
+        return;
+      }
+      try {
+        const data = await Kahe.api('/api/canteen/pickup/lookup', {
+          method: 'POST',
+          body: JSON.stringify({ token: clean })
+        });
+        markPerf('lookupDoneAt');
+        pendingToken = clean;
+        pendingLookup = data;
+        lastLookupError = null;
+        showResult({
+          tone: 'is-ready',
+          title: 'Order ready for pickup',
+          message: 'Review the verified details, then confirm collection. The order is not collected until you confirm.',
+          bodyHtml: detailsHtml(data),
+          actionsHtml: `
+            <button class="btn" type="button" data-action="confirm">Confirm pickup</button>
+            <button class="btn secondary" type="button" data-action="cancel">Cancel</button>
+          `
+        });
+        setScanHint('Code verified. Confirm pickup to complete the handoff.');
+      } catch (err) {
+        markPerf('lookupDoneAt');
+        pendingToken = null;
+        pendingLookup = null;
+        const data = err.data || {};
+        lastLookupError = { token: clean, data, message: err.message };
+        const reason = data.reason || '';
+        const titleMap = {
+          unpaid: 'Payment not confirmed',
+          expired: 'Order expired',
+          cancelled: 'Order cancelled',
+          already_collected: 'Already collected',
+          refund: 'Pickup blocked',
+          invalid: 'Invalid code',
+          not_found: 'Order not found'
+        };
+        const messageMap = {
+          unpaid: 'This order cannot be collected because payment is not confirmed.',
+          expired: 'This pickup code/order has expired and cannot be collected.',
+          cancelled: 'This order was cancelled and cannot be collected.',
+          already_collected: 'This order was already collected. Duplicate pickup is blocked.',
+          refund: 'This order has a refund request/approval and cannot be collected.',
+          invalid: 'The scanned code is invalid or does not match an active order.',
+          not_found: 'No matching order was found for this code.'
+        };
+        const title = titleMap[reason] || 'Verification failed';
+        const message = data.error || messageMap[reason] || err.message || 'Unable to verify this code.';
+        const hasDetails = data.orderId || data.orderStatus || data.paymentStatus;
+        showResult({
+          tone: 'is-error',
+          title,
+          message,
+          bodyHtml: hasDetails ? detailsHtml(data) : `<p class="muted">Ask the student to open their latest paid order and show the active QR code or barcode.</p>`,
+          actionsHtml: `
+            <button class="btn" type="button" data-action="retry">Scan another code</button>
+            <button class="btn secondary" type="button" data-action="manual-focus">Use manual entry</button>
+          `
+        });
+        setScanHint('Verification failed. Camera is off to prevent repeated scans.');
+      } finally {
+        isProcessing = false;
+      }
+    }
+
+    async function confirmPickup() {
+      if (!pendingToken || isProcessing) return;
+      isProcessing = true;
+      showResult({
+        tone: 'is-ready',
+        title: 'Confirming pickup…',
+        message: 'Please wait while the server confirms this order.',
+        bodyHtml: pendingLookup ? detailsHtml(pendingLookup) : '',
+        actionsHtml: ''
+      });
+      try {
+        const data = await Kahe.api('/api/canteen/pickup/confirm', {
+          method: 'POST',
+          body: JSON.stringify({ token: pendingToken })
+        });
+        pendingToken = null;
+        pendingLookup = null;
+        hideResult();
+        showSuccessOverlay(data);
+        setScanHint('Pickup completed. Camera is off. Press “Scan Next Order” when ready.');
+        void loadOrders(); // refresh list without delaying the success UI
+      } catch (err) {
+        const data = err.data || {};
+        const reason = data.reason || '';
+        const title = reason === 'already_collected' ? 'Already collected'
+          : reason === 'unpaid' ? 'Payment not confirmed'
+          : reason === 'expired' ? 'Order expired'
+          : reason === 'cancelled' ? 'Order cancelled'
+          : 'Could not confirm pickup';
+        showResult({
+          tone: 'is-error',
+          title,
+          message: data.error || err.message || 'Pickup was not confirmed.',
+          bodyHtml: (data.orderId || data.orderStatus) ? detailsHtml(data) : '',
+          actionsHtml: '<button class="btn" type="button" data-action="retry">Scan another code</button>'
+        });
+        setScanHint('Pickup was not confirmed. Camera remains off.');
+      } finally {
+        isProcessing = false;
+      }
+    }
+
+    function bindResultActions() {
+      document.querySelectorAll('[data-action="confirm"]').forEach((btn) => btn.addEventListener('click', confirmPickup));
+      document.querySelectorAll('[data-action="cancel"], [data-action="retry"]').forEach((btn) => btn.addEventListener('click', resetToScanReady));
+      document.querySelectorAll('[data-action="retry-camera"]').forEach((btn) => btn.addEventListener('click', startScanner));
+      document.querySelectorAll('[data-action="manual-focus"]').forEach((btn) => btn.addEventListener('click', async () => {
+        await resetToScanReady();
+        document.getElementById('manualToken').focus();
+      }));
     }
 
     async function loadOrders() {
@@ -85,19 +862,22 @@
           list.innerHTML = '<p class="muted">No orders have been placed yet.</p>';
           return;
         }
-        list.innerHTML = orders.map(order => {
-          const items = order.items.map(item => `${escapeHtml(item.name)} × ${item.qty}`).join(', ');
+        list.innerHTML = orders.map((order) => {
+          const items = (order.items || []).map((item) => `${escapeHtml(item.name)} × ${item.qty}`).join(', ');
+          const payment = order.paymentStatus || (order.status === 'pending' ? 'pending' : 'paid');
           return `
             <div class="staff-order">
               <div class="staff-order-main">
                 <strong>Order #${order.id}</strong>
-                <span class="muted">${escapeHtml(order.student_name)} · ${escapeHtml(order.student_email)}</span>
+                <span class="muted">${escapeHtml(order.student_name)}${user.role === 'admin' ? ` · ${escapeHtml(order.student_email)}` : ''}</span>
                 <span class="muted">${items || 'No items'}</span>
-                ${order.cancelled_at ? `<span class="muted">Cancelled ${escapeHtml(order.cancelled_at)}</span>` : ''}
+                ${order.cancelled_at ? `<span class="muted">Cancelled ${escapeHtml(formatDate(order.cancelled_at))}</span>` : ''}
+                ${order.picked_up_at ? `<span class="muted">Collected ${escapeHtml(formatDate(order.picked_up_at))}</span>` : ''}
               </div>
               <div class="staff-order-meta">
-                <strong>₹${order.total}</strong>
+                <strong>${escapeHtml(formatMoney(order.total))}</strong>
                 <span class="badge ${escapeHtml(order.status)}">${escapeHtml(formatStatus(order.status))}</span>
+                <span class="status-pill ${escapeHtml(payment)}">Payment ${escapeHtml(formatStatus(payment))}</span>
                 ${order.refund ? `<span class="refund-chip ${escapeHtml(order.refund.status)}">Refund ${escapeHtml(order.refund.status)}</span>` : ''}
               </div>
             </div>`;
@@ -115,13 +895,13 @@
           list.innerHTML = '<p class="muted">No refund requests yet.</p>';
           return;
         }
-        list.innerHTML = refunds.map(refund => `
+        list.innerHTML = refunds.map((refund) => `
           <div class="staff-order">
             <div class="staff-order-main">
-              <strong>Order #${refund.orderId} · ₹${escapeHtml(refund.amount)}</strong>
+              <strong>Order #${refund.orderId} · ${escapeHtml(formatMoney(refund.amount))}</strong>
               <span class="muted">${escapeHtml(refund.studentName)} · ${escapeHtml(refund.reason)}</span>
               ${refund.note ? `<span class="muted">${escapeHtml(refund.note)}</span>` : ''}
-              <span class="muted">Requested ${escapeHtml(refund.createdAt)}</span>
+              <span class="muted">Requested ${escapeHtml(formatDate(refund.createdAt))}</span>
             </div>
             <div class="staff-order-meta">
               <span class="refund-chip ${escapeHtml(refund.status)}">${escapeHtml(refund.status)}</span>
@@ -135,7 +915,7 @@
           </div>
         `).join('');
 
-        list.querySelectorAll('.decide-refund').forEach(button => {
+        list.querySelectorAll('.decide-refund').forEach((button) => {
           button.addEventListener('click', () => decideRefund(button));
         });
       } catch (err) {
@@ -157,78 +937,46 @@
       }
     }
 
-    async function verifyToken(token) {
-      if (isProcessing) return;
-      isProcessing = true;
-      const resultCard = document.getElementById('resultCard');
-      const title = document.getElementById('resultTitle');
-      const body = document.getElementById('resultBody');
-      resultCard.style.display = 'block';
-
-      try {
-        const data = await Kahe.api('/api/canteen/verify', {
-          method: 'POST',
-          body: JSON.stringify({ token })
-        });
-        title.textContent = '✅ Order Verified';
-        title.style.color = '#16a34a';
-        const itemsHtml = data.items
-          .map(i => `<div>${escapeHtml(i.name)} x${escapeHtml(i.qty)}</div>`)
-          .join('');
-        body.innerHTML = `
-          <p><strong>${escapeHtml(data.student.name)}</strong> (${escapeHtml(data.student.email)})</p>
-          ${itemsHtml}
-          <p style="margin-top:8px;">Total: ₹${escapeHtml(data.total)}</p>
-        `;
-        document.getElementById('manualToken').value = '';
-        loadOrders();
-      } catch (err) {
-        title.textContent = '❌ Verification Failed';
-        title.style.color = '#dc2626';
-        body.innerHTML = `<p class="error">${err.message}</p>`;
-      } finally {
-        if (scanner) {
-          scanner.pause(true);
-        }
-      }
-    }
-
-    function startScanner() {
-      isProcessing = false;
-      document.getElementById('resultCard').style.display = 'none';
-      if (scanner) {
-        scanner.resume();
-        return;
-      }
-      scanner = new Html5Qrcode('reader');
-      scanner
-        .start(
-          { facingMode: 'environment' },
-          { fps: 10, qrbox: 220 },
-          (decodedText) => {
-            verifyToken(decodedText);
-          },
-          () => {} // ignore per-frame scan errors
-        )
-        .catch(() => {
-          document.getElementById('scanHint').textContent =
-            'Camera unavailable — use manual entry below.';
-        });
-    }
-
-    document.getElementById('scanAgainBtn').addEventListener('click', startScanner);
+    // Buttons
+    document.getElementById('startScanBtn').addEventListener('click', () => { void startScanner(); });
+    document.getElementById('stopScanBtn').addEventListener('click', async () => {
+      await stopScanner();
+      setScanHint('Camera stopped. Press “Start camera” when ready.');
+    });
+    document.getElementById('scanNextBtn').addEventListener('click', () => { void startScanner(); });
     document.getElementById('refreshOrdersBtn').addEventListener('click', loadOrders);
     document.getElementById('refreshRefundsBtn').addEventListener('click', loadRefunds);
-    document.getElementById('manualVerifyBtn').addEventListener('click', () => {
+    document.getElementById('manualVerifyBtn').addEventListener('click', async () => {
       const token = document.getElementById('manualToken').value.trim();
-      if (token) verifyToken(token);
+      if (!token) return;
+      hideSuccessOverlay();
+      await stopScanner();
+      isProcessing = true;
+      scanPerf.startClickAt = 0;
+      scanPerf.cameraReadyAt = 0;
+      scanPerf.firstDetectAt = performance.now(); // manual "detection" moment
+      scanPerf.lookupDoneAt = 0;
+      scanPerf.renderedAt = 0;
+      setScanHint('Verifying manual code…');
+      await lookupToken(token);
+      document.getElementById('manualToken').value = '';
     });
 
-    startScanner();
-    loadOrders();
-    loadRefunds();
-    setInterval(loadOrders, 10000);
-    setInterval(loadRefunds, 10000);
+    // Stop camera when leaving/navigating away.
+    window.addEventListener('beforeunload', () => { void stopScanner(); });
+    window.addEventListener('pagehide', () => { void stopScanner(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { void stopScanner(); }
+    });
+
+    // Initial state: camera OFF (no auto-start). Reuse the instance on next start.
+    (async () => {
+      await resetToScanReady();
+      loadOrders();
+      loadRefunds();
+      setInterval(loadOrders, 10000);
+      setInterval(loadRefunds, 10000);
+    })();
   </script>
 </body>
 </html>

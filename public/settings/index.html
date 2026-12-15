@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Settings - KAMPUS</title>
+<script src="/shared/theme.js"></script>
+<link rel="stylesheet" href="/shared/style.css">
+</head>
+<body>
+  <div class="topbar">
+    <a class="brand" href="/index.html">KAMPUS</a>
+    <span class="nav">Settings</span>
+  </div>
+  <div class="container">
+    <header class="app-header">
+      <p class="eyebrow">PREFERENCES</p>
+      <h1>Settings</h1>
+      <p class="muted">Customize how KAMPUS looks and feels on this device.</p>
+    </header>
+
+    <div class="card">
+      <h2>Appearance</h2>
+      <p class="muted" style="margin-top:-2px; margin-bottom:10px;">Choose a theme that stays comfortable in any light.</p>
+      <div class="setting-row">
+        <div class="setting-text">
+          <span class="setting-label">Theme</span>
+          <span class="setting-desc">Applies across every page.</span>
+        </div>
+        <div class="theme-segment" role="radiogroup" aria-label="Theme">
+          <button type="button" id="themeLight" data-theme="light" aria-pressed="false">Light</button>
+          <button type="button" id="themeDark" data-theme="dark" aria-pressed="false">Dark</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Liquid Glass</h2>
+      <p class="muted" style="margin-top:-2px; margin-bottom:10px;">Fine-tune the frosted glass look without losing readability.</p>
+      <div class="settings-group">
+        <div class="setting-row">
+          <div class="setting-text">
+            <label class="setting-label" for="glassToggle">Liquid Glass</label>
+            <span class="setting-desc">Use translucent glass surfaces. Turn off for clean solid panels.</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="glassToggle">
+            <span class="switch-slider" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-text">
+            <label class="setting-label" for="blurToggle">Background Blur</label>
+            <span class="setting-desc">Softly blurs content behind glass surfaces.</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="blurToggle">
+            <span class="switch-slider" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <div class="setting-row stack" id="blurStrengthRow">
+          <div class="setting-text">
+            <label class="setting-label" for="blurStrength">Blur intensity</label>
+            <span class="setting-desc">Adjust how strong the frosted blur feels.</span>
+          </div>
+          <div class="range-row">
+            <input type="range" id="blurStrength" min="0" max="40" step="1">
+            <span class="range-value" id="blurStrengthValue">22px</span>
+          </div>
+        </div>
+
+        <div class="setting-row stack" id="glassTintRow">
+          <div class="setting-text">
+            <label class="setting-label" for="glassTint">Glass opacity</label>
+            <span class="setting-desc">Lower values feel more transparent; higher values are more solid.</span>
+          </div>
+          <div class="range-row">
+            <input type="range" id="glassTint" min="40" max="95" step="1">
+            <span class="range-value" id="glassTintValue">72%</span>
+          </div>
+        </div>
+      </div>
+      <div class="settings-note" id="settingsNote">Changes apply instantly and are saved on this device.</div>
+    </div>
+
+    <div class="card">
+      <h2>More</h2>
+      <div class="settings-group">
+        <div class="setting-row">
+          <div class="setting-text">
+            <span class="setting-label">Reset appearance</span>
+            <span class="setting-desc">Restore the default KAMPUS look.</span>
+          </div>
+          <button class="btn secondary" id="resetAppearance" type="button">Reset</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/shared/auth.js"></script>
+  <script src="/shared/nav.js"></script>
+  <script>
+    Kahe.requireLogin();
+
+    const glassToggle = document.getElementById('glassToggle');
+    const blurToggle = document.getElementById('blurToggle');
+    const blurStrength = document.getElementById('blurStrength');
+    const blurStrengthValue = document.getElementById('blurStrengthValue');
+    const blurStrengthRow = document.getElementById('blurStrengthRow');
+    const glassTint = document.getElementById('glassTint');
+    const glassTintValue = document.getElementById('glassTintValue');
+    const glassTintRow = document.getElementById('glassTintRow');
+    const themeLight = document.getElementById('themeLight');
+    const themeDark = document.getElementById('themeDark');
+
+    function syncUI(prefs) {
+      glassToggle.checked = !!prefs.glass;
+      blurToggle.checked = !!prefs.blur;
+      blurToggle.disabled = !prefs.glass;
+      blurStrength.value = prefs.blurStrength;
+      blurStrengthValue.textContent = prefs.blurStrength + 'px';
+      blurStrength.disabled = !prefs.glass || !prefs.blur;
+      blurStrengthRow.classList.toggle('is-disabled', !prefs.glass || !prefs.blur);
+      glassTint.value = prefs.glassTint;
+      glassTintValue.textContent = prefs.glassTint + '%';
+      glassTint.disabled = !prefs.glass;
+      glassTintRow.classList.toggle('is-disabled', !prefs.glass);
+
+      const isDark = prefs.theme === 'dark';
+      themeLight.classList.toggle('active', !isDark);
+      themeDark.classList.toggle('active', isDark);
+      themeLight.setAttribute('aria-pressed', String(!isDark));
+      themeDark.setAttribute('aria-pressed', String(isDark));
+    }
+
+    function current() {
+      return window.KampusTheme ? window.KampusTheme.get() : { theme: 'light', glass: true, blur: true, blurStrength: 22, glassTint: 72 };
+    }
+
+    function update(partial) {
+      const next = window.KampusTheme.set(partial);
+      syncUI(next);
+    }
+
+    themeLight.addEventListener('click', () => update({ theme: 'light' }));
+    themeDark.addEventListener('click', () => update({ theme: 'dark' }));
+
+    glassToggle.addEventListener('change', () => {
+      const glass = glassToggle.checked;
+      // When turning glass off, keep blur pref but it won't apply visually; keep UI coherent.
+      update({ glass });
+    });
+
+    blurToggle.addEventListener('change', () => update({ blur: blurToggle.checked }));
+
+    blurStrength.addEventListener('input', () => {
+      blurStrengthValue.textContent = blurStrength.value + 'px';
+      update({ blurStrength: Number(blurStrength.value) });
+    });
+
+    glassTint.addEventListener('input', () => {
+      glassTintValue.textContent = glassTint.value + '%';
+      update({ glassTint: Number(glassTint.value) });
+    });
+
+    document.getElementById('resetAppearance').addEventListener('click', () => {
+      const next = window.KampusTheme.reset();
+      syncUI(next);
+    });
+
+    // Keep UI in sync if changed elsewhere (another tab)
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'kampus_appearance') syncUI(current());
+    });
+    window.addEventListener('kampus:appearance', (e) => syncUI(e.detail));
+
+    syncUI(current());
+  </script>
+</body>
+</html>

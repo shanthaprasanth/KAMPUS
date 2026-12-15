@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS orders (
   expires_at TEXT,           -- pickup deadline, only set after payment
   reservation_expires_at TEXT, -- unpaid orders release their stock after this
   picked_up_at TEXT,
+  picked_up_by INTEGER,      -- staff/admin user id who confirmed pickup
   cancelled_at TEXT,
   FOREIGN KEY(user_id) REFERENCES users(id)
 );
@@ -121,6 +122,7 @@ ensureColumn('menu_items', 'stock_quantity', 'ALTER TABLE menu_items ADD COLUMN 
 ensureColumn('orders', 'qr_token_value', 'ALTER TABLE orders ADD COLUMN qr_token_value TEXT');
 ensureColumn('orders', 'reservation_expires_at', 'ALTER TABLE orders ADD COLUMN reservation_expires_at TEXT');
 ensureColumn('orders', 'cancelled_at', 'ALTER TABLE orders ADD COLUMN cancelled_at TEXT');
+ensureColumn('orders', 'picked_up_by', 'ALTER TABLE orders ADD COLUMN picked_up_by INTEGER REFERENCES users(id)');
 ensureColumn('users', 'student_id', 'ALTER TABLE users ADD COLUMN student_id TEXT');
 
 // Old pending orders need a payment deadline too.

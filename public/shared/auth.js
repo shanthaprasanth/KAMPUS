@@ -40,10 +40,16 @@ const Kahe = {
       // Only a protected request with a saved token means our session expired.
       // A failed login also returns 401, but must let the page show its error.
       this.logout();
-      throw new Error('Session expired');
+      const err = new Error('Session expired');
+      err.status = 401;
+      err.data = data;
+      throw err;
     }
     if (!res.ok) {
-      throw new Error(data.error || `Request failed (${res.status})`);
+      const err = new Error(data.error || `Request failed (${res.status})`);
+      err.status = res.status;
+      err.data = data;
+      throw err;
     }
     return data;
   }

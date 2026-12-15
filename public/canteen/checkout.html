@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Checkout - KAMPUS</title>
+<script src="/shared/theme.js"></script>
 <link rel="stylesheet" href="/shared/style.css">
 </head>
 <body>
@@ -21,11 +22,26 @@
     </div>
 
     <div class="card qr-box" id="qrCard" style="display:none;">
-      <h2>Your order is ready!</h2>
-      <img id="qrImg" alt="Pickup QR code">
-      <p>Status: <span class="badge paid" id="statusBadge">paid</span></p>
+      <div class="section-heading" style="align-items:center;">
+        <div>
+          <h2 style="margin-bottom:4px;">Your order is ready!</h2>
+          <p class="muted" style="margin:0;">Show this code at the counter for pickup verification.</p>
+        </div>
+      </div>
+      <div class="code-toggle" role="tablist" aria-label="Pickup code format">
+        <button class="code-toggle-btn active" id="showQrBtn" type="button" role="tab" aria-selected="true">QR code</button>
+        <button class="code-toggle-btn" id="showBarcodeBtn" type="button" role="tab" aria-selected="false">Barcode</button>
+      </div>
+      <div class="pickup-code-frame">
+        <img id="qrImg" alt="Pickup QR code">
+        <img id="barcodeImg" alt="Pickup barcode" style="display:none;">
+      </div>
+      <p style="margin:14px 0 6px;">
+        Order: <span class="badge" id="orderStatusBadge">paid</span>
+        <span class="badge" id="paymentStatusBadge" style="margin-left:6px;">paid</span>
+      </p>
       <p class="muted" id="expiryNote"></p>
-      <p class="muted">Show this pickup code at the canteen counter. It expires after 40 minutes and can only be used once.</p>
+      <p class="muted" id="codeHint">QR and barcode contain the same secure pickup token. Staff can scan either one.</p>
     </div>
 
     <div class="card" id="refundCard" style="display:none;">
@@ -49,16 +65,32 @@
     document.getElementById('orderId').textContent = orderId;
 
     let pollTimer = null;
-    let qrLoaded = false;
+    let codeLoaded = false;
     let finished = false;
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>'"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
+    }
+
+    function setBadge(el, value, kind) {
+      el.textContent = String(value).replace('_', ' ');
+      el.className = `badge ${kind}`;
+    }
+
+    function paymentBadgeClass(status) {
+      if (status === 'paid') return 'paid';
+      if (status === 'refunded') return 'picked_up';
+      if (status === 'failed' || status === 'cancelled') return 'expired';
+      return 'pending';
+    }
 
     function updateExpiry(expiresAt) {
       const deadline = new Date(expiresAt).getTime();
       if (!Number.isFinite(deadline)) return;
       const mins = Math.max(0, Math.round((deadline - Date.now()) / 60000));
       document.getElementById('expiryNote').textContent = mins > 0
-        ? `Expires in about ${mins} min if not picked up.`
-        : 'This code has expired. Please place a new order.';
+        ? `Pickup code expires in about ${mins} min if not collected.`
+        : 'This pickup code has expired. Please place a new order.';
     }
 
     function stopPolling() {
@@ -67,13 +99,25 @@
       finished = true;
     }
 
-    async function showQr(expiresAt) {
+    function showCodeMode(mode) {
+      const qr = mode === 'qr';
+      document.getElementById('qrImg').style.display = qr ? 'block' : 'none';
+      document.getElementById('barcodeImg').style.display = qr ? 'none' : 'block';
+      document.getElementById('showQrBtn').classList.toggle('active', qr);
+      document.getElementById('showBarcodeBtn').classList.toggle('active', !qr);
+      document.getElementById('showQrBtn').setAttribute('aria-selected', String(qr));
+      document.getElementById('showBarcodeBtn').setAttribute('aria-selected', String(!qr));
+    }
+
+    async function showPickupCodes(expiresAt, paymentStatus) {
       document.getElementById('payCard').style.display = 'none';
       document.getElementById('qrCard').style.display = 'block';
-      const { dataUrl, expiresAt: deadline } = await Kahe.api(`/api/canteen/orders/${orderId}/qr`);
-      document.getElementById('qrImg').src = dataUrl;
-      updateExpiry(deadline || expiresAt);
-
+      const data = await Kahe.api(`/api/canteen/orders/${orderId}/pickup-code`);
+      document.getElementById('qrImg').src = data.qrDataUrl;
+      document.getElementById('barcodeImg').src = data.barcodeDataUrl;
+      setBadge(document.getElementById('orderStatusBadge'), data.status || 'paid', data.status || 'paid');
+      setBadge(document.getElementById('paymentStatusBadge'), `Payment ${data.paymentStatus || paymentStatus || 'paid'}`, paymentBadgeClass(data.paymentStatus || paymentStatus || 'paid'));
+      updateExpiry(data.expiresAt || expiresAt);
       if (!pollTimer) pollTimer = setInterval(loadOrder, 4000);
     }
 
@@ -81,6 +125,8 @@
       try {
         const { order } = await Kahe.api(`/api/canteen/orders/${orderId}`);
         document.getElementById('orderTotal').textContent = `₹${order.total}`;
+        setBadge(document.getElementById('orderStatusBadge'), order.status, order.status);
+        setBadge(document.getElementById('paymentStatusBadge'), `Payment ${order.paymentStatus || 'pending'}`, paymentBadgeClass(order.paymentStatus || 'pending'));
 
         // A refund under review or already approved also pauses pickup.
         const blockingRefund = order.refund && ['requested', 'approved'].includes(order.refund.status);
@@ -96,9 +142,9 @@
         }
 
         if (order.status === 'paid') {
-          if (!qrLoaded) {
-            qrLoaded = true; // fetch and display the QR exactly once
-            await showQr(order.expires_at);
+          if (!codeLoaded) {
+            codeLoaded = true; // fetch once; token must not rotate on refresh.
+            await showPickupCodes(order.expires_at, order.paymentStatus);
           } else if (order.expires_at) {
             updateExpiry(order.expires_at);
           }
@@ -109,9 +155,10 @@
           stopPolling();
           document.getElementById('payCard').style.display = 'none';
           document.getElementById('qrCard').style.display = 'block';
-          document.getElementById('statusBadge').textContent = 'picked up';
-          document.getElementById('statusBadge').className = 'badge picked_up';
+          setBadge(document.getElementById('orderStatusBadge'), 'picked up', 'picked_up');
+          setBadge(document.getElementById('paymentStatusBadge'), `Payment ${order.paymentStatus || 'paid'}`, paymentBadgeClass(order.paymentStatus || 'paid'));
           document.getElementById('expiryNote').textContent = 'Picked up. Enjoy your meal!';
+          document.getElementById('codeHint').textContent = 'This order was already collected. The pickup code is no longer valid.';
           return;
         }
 
@@ -131,6 +178,9 @@
       }
     }
 
+    document.getElementById('showQrBtn').addEventListener('click', () => showCodeMode('qr'));
+    document.getElementById('showBarcodeBtn').addEventListener('click', () => showCodeMode('barcode'));
+
     document.getElementById('payBtn').addEventListener('click', async (event) => {
       if (finished) return;
       const button = event.currentTarget;
@@ -140,7 +190,7 @@
       button.textContent = 'Processing...';
       try {
         await Kahe.api(`/api/canteen/orders/${orderId}/pay`, { method: 'POST' });
-        await showQr();
+        await loadOrder();
       } catch (err) {
         errorEl.textContent = err.message;
         button.disabled = false;

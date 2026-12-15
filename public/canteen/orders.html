@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>My Orders - KAMPUS</title>
+<script src="/shared/theme.js"></script>
 <link rel="stylesheet" href="/shared/style.css">
 </head>
 <body>
@@ -20,7 +21,7 @@
       <a class="btn secondary refresh-orders" href="/canteen/menu.html">Order more</a>
     </div>
     <div class="action-row" style="margin:0 0 14px;">
-      <a class="text-link" href="/canteen/refunds.html">View refund history →</a>
+      <a class="text-link" href="/canteen/refunds.html">View refund history <span aria-hidden="true" style="display:inline-block;vertical-align:-2px;"><svg class="inline-icon" viewBox="0 0 24 24" style="width:15px;height:15px;"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></a>
     </div>
     <div id="ordersList">Loading...</div>
   </div>
@@ -60,6 +61,7 @@
 
         const details = [];
         if (order.paid_at) details.push(`Paid: ${formatDate(order.paid_at)}`);
+        if (order.paymentStatus) details.push(`Payment: ${escapeHtml(order.paymentStatus)}`);
         if (order.expires_at && order.status === 'paid') details.push(`Pickup by: ${formatDate(order.expires_at)}`);
         if (order.picked_up_at) details.push(`Picked up: ${formatDate(order.picked_up_at)}`);
         if (order.cancelled_at) details.push(`Cancelled: ${formatDate(order.cancelled_at)}`);
@@ -71,7 +73,7 @@
 
         const actions = [];
         if (order.status === 'paid' && !refundPending) {
-          actions.push(`<a class="btn secondary" href="/canteen/checkout.html?orderId=${order.id}">View QR</a>`);
+          actions.push(`<a class="btn secondary" href="/canteen/checkout.html?orderId=${order.id}">View pickup code</a>`);
         }
         if (canCancel) {
           const confirmText = order.status === 'paid'

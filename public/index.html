@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>KAMPUS - Campus App</title>
+<script src="/shared/theme.js"></script>
 <link rel="stylesheet" href="/shared/style.css">
 </head>
 <body>
@@ -18,7 +19,7 @@
   <div class="container app-home">
     <header class="app-header">
       <p class="eyebrow" id="todayLabel">YOUR CAMPUS</p>
-      <h1 id="greetingTitle">Hi there 👋</h1>
+      <h1 id="greetingTitle">Hi there</h1>
       <p class="muted" id="dashboardIntro">Everything you need, one app.</p>
     </header>
 
@@ -27,19 +28,21 @@
         <div>
           <span class="pill">CANTEEN PRE-ORDER</span>
           <h2>Skip the queue.<br>Order your meal.</h2>
-          <p>Pre-order now, pick up with a QR code.</p>
-          <span class="hero-cta">Order now →</span>
+          <p>Pre-order now, pick up with a QR code or barcode.</p>
+          <span class="hero-cta">Order now <svg class="inline-icon" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px;vertical-align:-2px;"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
         </div>
-        <div class="hero-emoji" aria-hidden="true">🍽️</div>
+        <div class="hero-visual" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M6 3v7"/><path d="M9 3v7"/><path d="M7.5 10v11"/><path d="M15 3v8a2 2 0 0 0 4 0V3"/><path d="M17 11v10"/></svg>
+        </div>
       </a>
 
       <section class="app-section">
         <h2 class="section-title">Explore</h2>
         <div class="quick-grid">
-          <a class="quick-card" href="/announcements/index.html"><span class="quick-icon">📢</span>Announcements</a>
-          <a class="quick-card" href="/student/index.html"><span class="quick-icon">🎓</span>Student status</a>
-          <a class="quick-card" href="/canteen/orders.html"><span class="quick-icon">🧾</span>My orders</a>
-          <a class="quick-card" href="/canteen/refunds.html"><span class="quick-icon">💸</span>Refunds</a>
+          <a class="quick-card" href="/announcements/index.html"><span class="quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 11v2a2 2 0 0 0 2 2h1l3 4v-4h2l7 2V7l-7 2H5a2 2 0 0 0-2 2Z"/><path d="M7 15v2"/></svg></span><span>Announcements</span></a>
+          <a class="quick-card" href="/student/index.html"><span class="quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 9 9-5 9 5-9 5-9-5Z"/><path d="M7 11.5V15c0 1.7 2.2 3 5 3s5-1.3 5-3v-3.5"/></svg></span><span>Student status</span></a>
+          <a class="quick-card" href="/canteen/orders.html"><span class="quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h6"/></svg></span><span>My orders</span></a>
+          <a class="quick-card" href="/settings/index.html"><span class="quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 13 5l1.8.4 1.3-1.2 1.7 1-0.4 1.8 1.4 1.2-1.4 1.2 0.4 1.8-1.7 1-1.3-1.2L13 13l-1 1.5-1.8-.4-1.3 1.2-1.7-1 0.4-1.8L6.2 11.2l1.4-1.2-0.4-1.8 1.7-1 1.3 1.2L11 5z"/><circle cx="12" cy="9" r="2.2"/></svg></span><span>Settings</span></a>
         </div>
       </section>
 
@@ -54,10 +57,11 @@
 
     <div class="card" id="staffCard" style="display:none;">
       <h2>Staff tools</h2>
-      <p class="muted">Run pickups, manage the menu and review refund requests.</p>
+      <p class="muted">Verify pickups, manage the menu and review refund requests.</p>
       <div class="action-row">
         <a class="btn" href="/canteen/scanner.html">Pickup scanner</a>
         <a class="btn secondary" href="/canteen/manage-menu.html">Manage menu</a>
+        <a class="btn secondary" href="/settings/index.html">Settings</a>
       </div>
     </div>
   </div>
@@ -81,7 +85,7 @@
 
       const hour = new Date().getHours();
       const part = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-      document.getElementById('greetingTitle').textContent = `${part}, ${user.name.split(' ')[0]} 👋`;
+      document.getElementById('greetingTitle').textContent = `${part}, ${user.name.split(' ')[0]}`;
       document.getElementById('todayLabel').textContent = new Date().toLocaleDateString('en-IN', {
         weekday: 'long', day: 'numeric', month: 'long'
       }).toUpperCase();
@@ -103,7 +107,7 @@
       try {
         const { orders } = await Kahe.api('/api/canteen/my/orders');
         if (orders.length === 0) {
-          el.innerHTML = '<div class="card"><p class="muted">No orders yet. Your latest orders will show up here.</p></div>';
+          el.innerHTML = '<div class="card empty-state"><div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h5"/></svg></div><p class="muted">No orders yet. Your latest orders will show up here.</p></div>';
           return;
         }
         el.innerHTML = orders.slice(0, 3).map(order => {
@@ -114,7 +118,7 @@
             : order.refund ? 'refund' : escapeHtml(order.status);
           return `
             <a class="recent-order" href="/canteen/orders.html">
-              <span class="recent-emoji" aria-hidden="true">🧾</span>
+              <span class="recent-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h6"/></svg></span>
               <span class="recent-info">
                 <strong>Order #${escapeHtml(order.id)} · ₹${escapeHtml(order.total)}</strong>
                 <span class="muted">${escapeHtml(names || 'No items')}</span>

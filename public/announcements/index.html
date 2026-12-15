@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Announcements - KAMPUS</title>
+<script src="/shared/theme.js"></script>
 <link rel="stylesheet" href="/shared/style.css">
 </head>
 <body>
@@ -17,7 +18,7 @@
     <div class="card" id="postCard" style="display:none;">
       <h2>Post an announcement</h2>
       <input id="annTitle" placeholder="Title" maxlength="120">
-      <textarea id="annBody" placeholder="Message" maxlength="2000" rows="4" style="width:100%;min-height:100px;margin-bottom:12px;padding:11px 13px;border:1px solid #d8e1ef;border-radius:11px;font:.95rem 'DM Sans',sans-serif;"></textarea>
+      <textarea id="annBody" placeholder="Message" maxlength="2000" rows="4" style="width:100%;min-height:100px;margin-bottom:12px;"></textarea>
       <div id="postError" class="error"></div>
       <button class="btn" id="postBtn">Post</button>
     </div>
@@ -46,7 +47,7 @@
       try {
         const { items } = await Kahe.api('/api/announcements');
         if (items.length === 0) {
-          el.innerHTML = '<p class="muted">No announcements yet.</p>';
+          el.innerHTML = '<div class="card empty-state"><div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 11v2a2 2 0 0 0 2 2h1l3 4v-4h2l7 2V7l-7 2H5a2 2 0 0 0-2 2Z"/><path d="M7 15v2"/></svg></div><p class="muted">No announcements yet.</p></div>';
           return;
         }
         el.innerHTML = items.map(a => `

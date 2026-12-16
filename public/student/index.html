@@ -29,6 +29,41 @@
     </div>
 
     <div class="card">
+      <h2>My campus</h2>
+      <p class="muted">Access your ID, fees, attendance and notifications.</p>
+      <div class="action-row">
+        <a class="btn secondary" href="/student/id-card.html">Digital ID</a>
+        <a class="btn secondary" href="/student/fees.html">Fees</a>
+        <a class="btn secondary" href="/student/attendance.html">Attendance</a>
+        <a class="btn secondary" href="/student/notifications.html">Notifications</a>
+      </div>
+    </div>
+
+    <div class="card" id="parentCard">
+      <h2>Parent / guardian contact</h2>
+      <p class="muted">Contact details for campus records and emergencies.</p>
+      <div id="parentList" class="muted">Loading...</div>
+      <details style="margin-top:10px;">
+        <summary class="text-link" style="cursor:pointer;">Add contact</summary>
+        <div style="margin-top:10px;">
+          <label class="field-label" for="parentName">Name</label>
+          <input id="parentName" placeholder="Parent/guardian name">
+          <label class="field-label" for="parentRelation">Relation</label>
+          <input id="parentRelation" placeholder="e.g. Father, Mother, Guardian">
+          <label class="field-label" for="parentPhone">Phone</label>
+          <input id="parentPhone" placeholder="Phone number">
+          <label class="field-label" for="parentEmail">Email (optional)</label>
+          <input id="parentEmail" placeholder="Email">
+          <label style="display:flex;gap:8px;align-items:center;font-size:0.88rem;color:var(--ink-soft);margin:4px 0 10px;">
+            <input type="checkbox" id="parentPrimary" style="width:auto;min-height:auto;margin:0;"> Primary contact
+          </label>
+          <div id="parentError" class="error"></div>
+          <button class="btn secondary" id="addParentBtn" type="button">Save contact</button>
+        </div>
+      </details>
+    </div>
+
+    <div class="card">
       <h2>Settings</h2>
       <p class="muted">Appearance, Liquid Glass, and theme preferences.</p>
       <a class="btn secondary" href="/settings/index.html">Open settings</a>
@@ -58,9 +93,31 @@
     }
     document.getElementById('logoutBtn').addEventListener('click', () => Kahe.logout());
 
-    (async function init() {
+    function renderParents(parents) {
+      const el = document.getElementById('parentList');
+      if (!parents || !parents.length) {
+        el.innerHTML = '<p class="muted">No parent/guardian contact added yet.</p>';
+        return;
+      }
+      el.innerHTML = parents.map(p => `
+        <div class="stat-row" style="align-items:flex-start;">
+          <div>
+            <div style="font-weight:700; color:var(--ink);">${escapeHtml(p.name)} ${p.is_primary ? '<span class="chip success" style="margin-left:6px;">Primary</span>' : ''}</div>
+            <div class="muted">${escapeHtml(p.relation || 'Guardian')}${p.phone ? ' · ' + escapeHtml(p.phone) : ''}${p.email ? ' · ' + escapeHtml(p.email) : ''}</div>
+          </div>
+          <button class="btn secondary" data-remove-parent="${p.id}" style="min-height:32px;padding:6px 10px;font-size:0.78rem;">Remove</button>
+        </div>
+      `).join('');
+      el.querySelectorAll('[data-remove-parent]').forEach(btn => btn.addEventListener('click', async () => {
+        try { await Kahe.api(`/api/student/parents/${btn.dataset.removeParent}`, { method: 'DELETE' }); loadProfile(); }
+        catch (e) { alert(e.message); }
+      }));
+    }
+
+    async function loadProfile() {
       try {
-        const { status } = await Kahe.api('/api/student/status');
+        const data = await Kahe.api('/api/student/me');
+        const status = data.status || {};
         const attendance = Number(status.attendance_pct) || 0;
         document.getElementById('statusCard').innerHTML = `
           <div class="stat-row">
@@ -68,24 +125,56 @@
               <div class="stat-label">Attendance</div>
               <div class="progress"><span style="width:${Math.max(0, Math.min(100, attendance))}%"></span></div>
             </div>
-            <span class="stat-value">${escapeHtml(status.attendance_pct)}%</span>
+            <span class="stat-value">${escapeHtml(status.attendance_pct ?? 0)}%</span>
           </div>
           <div class="stat-row">
             <span class="stat-label">Fee status</span>
-            <span class="chip ${/paid/i.test(String(status.fee_status)) ? 'success' : ''}">${escapeHtml(status.fee_status)}</span>
+            <span class="chip ${/paid/i.test(String(status.fee_status)) && !/partial|pending/i.test(String(status.fee_status)) ? 'success' : ''}">${escapeHtml(status.fee_status ?? 'Unknown')}</span>
           </div>
           <div class="stat-row">
             <span class="stat-label">Library books due</span>
-            <span class="stat-value">${escapeHtml(status.library_books_due)}</span>
+            <span class="stat-value">${escapeHtml(status.library_books_due ?? 0)}</span>
           </div>
+          ${data.latestGate ? `<div class="stat-row"><span class="stat-label">Last gate ${escapeHtml(data.latestGate.direction || 'record')}</span><span class="muted">${escapeHtml(data.latestGate.recorded_at || '')}</span></div>` : ''}
         `;
+        renderParents(data.parents || []);
       } catch (err) {
-        const errorEl = document.createElement('span');
-        errorEl.className = 'error';
-        errorEl.textContent = err.message;
-        document.getElementById('statusCard').replaceChildren(errorEl);
+        // Fallback to legacy status endpoint if needed
+        try {
+          const { status } = await Kahe.api('/api/student/status');
+          const attendance = Number(status.attendance_pct) || 0;
+          document.getElementById('statusCard').innerHTML = `
+            <div class="stat-row"><div><div class="stat-label">Attendance</div><div class="progress"><span style="width:${Math.max(0, Math.min(100, attendance))}%"></span></div></div><span class="stat-value">${escapeHtml(status.attendance_pct)}%</span></div>
+            <div class="stat-row"><span class="stat-label">Fee status</span><span class="chip ${/paid/i.test(String(status.fee_status)) ? 'success' : ''}">${escapeHtml(status.fee_status)}</span></div>
+            <div class="stat-row"><span class="stat-label">Library books due</span><span class="stat-value">${escapeHtml(status.library_books_due)}</span></div>`;
+          renderParents([]);
+        } catch (e) {
+          const errorEl = document.createElement('span'); errorEl.className='error'; errorEl.textContent = err.message; document.getElementById('statusCard').replaceChildren(errorEl);
+        }
       }
-    })();
+    }
+
+    const addParentBtn = document.getElementById('addParentBtn');
+    if (addParentBtn) addParentBtn.addEventListener('click', async () => {
+      const errEl = document.getElementById('parentError'); errEl.textContent = '';
+      const body = {
+        name: document.getElementById('parentName').value.trim(),
+        relation: document.getElementById('parentRelation').value.trim(),
+        phone: document.getElementById('parentPhone').value.trim(),
+        email: document.getElementById('parentEmail').value.trim(),
+        isPrimary: document.getElementById('parentPrimary').checked
+      };
+      if (!body.name) { errEl.textContent = 'Name is required.'; return; }
+      addParentBtn.disabled = true;
+      try {
+        await Kahe.api('/api/student/parents', { method:'POST', body: JSON.stringify(body) });
+        document.getElementById('parentName').value=''; document.getElementById('parentRelation').value=''; document.getElementById('parentPhone').value=''; document.getElementById('parentEmail').value=''; document.getElementById('parentPrimary').checked=false;
+        loadProfile();
+      } catch (e) { errEl.textContent = e.message; }
+      finally { addParentBtn.disabled = false; }
+    });
+
+    loadProfile();
   </script>
 </body>
 </html>

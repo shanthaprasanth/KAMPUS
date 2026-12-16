@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fees - KAMPUS</title>
+<script src="/shared/theme.js"></script>
+<link rel="stylesheet" href="/shared/style.css">
+</head>
+<body>
+  <div class="topbar">
+    <a href="/student/index.html">&larr; Profile</a>
+    <span>Fees</span>
+  </div>
+  <div class="container">
+    <h1>Fee dashboard</h1>
+    <p class="muted">View assigned fees, pay in installments, and download receipts.</p>
+
+    <div class="card" id="summaryCard">
+      <h2>Summary</h2>
+      <div id="feeSummary">Loading...</div>
+    </div>
+
+    <div id="assignmentsList">Loading...</div>
+
+    <div class="card">
+      <h2>Payment history</h2>
+      <div id="paymentHistory" class="muted">Loading...</div>
+    </div>
+  </div>
+
+  <div class="scan-overlay" id="receiptOverlay" aria-hidden="true">
+    <div class="scan-overlay-card" role="dialog" aria-modal="true" aria-labelledby="receiptTitle" style="text-align:left; max-width:560px;">
+      <p class="eyebrow">RECEIPT</p>
+      <h2 id="receiptTitle">Payment receipt</h2>
+      <div id="receiptBody" class="muted">Loading...</div>
+      <div class="overlay-actions" style="justify-content:flex-start;">
+        <button class="btn secondary" id="closeReceiptBtn" type="button">Close</button>
+        <button class="btn" id="printReceiptBtn" type="button">Print / Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/shared/auth.js"></script>
+  <script src="/shared/nav.js"></script>
+  <script>
+    Kahe.requireLogin();
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>'"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;' }[c]));
+    }
+    function fmtMoney(n) { const v = Number(n); return Number.isFinite(v) ? `₹${v.toLocaleString('en-IN')}` : '₹0'; }
+    function fmtDate(v) {
+      if (!v) return '-';
+      const d = new Date(String(v).replace(' ', 'T'));
+      return Number.isFinite(d.getTime()) ? d.toLocaleString('en-IN', { dateStyle:'medium', timeStyle:'short' }) : escapeHtml(v);
+    }
+
+    async function loadFees() {
+      const summaryEl = document.getElementById('feeSummary');
+      const listEl = document.getElementById('assignmentsList');
+      const histEl = document.getElementById('paymentHistory');
+      try {
+        const data = await Kahe.api('/api/student/fees');
+        const s = data.summary || { totalAssigned:0,totalPaid:0,outstandingBalance:0,status:'No dues' };
+        summaryEl.innerHTML = `
+          <div class="stat-row"><span class="stat-label">Total assigned</span><span class="stat-value">${fmtMoney(s.totalAssigned)}</span></div>
+          <div class="stat-row"><span class="stat-label">Total paid</span><span class="stat-value" style="color:#2f7a58;">${fmtMoney(s.totalPaid)}</span></div>
+          <div class="stat-row"><span class="stat-label">Outstanding balance</span><span class="stat-value" style="color:${Number(s.outstandingBalance)>0 ? '#c25252' : '#2f7a58'};">${fmtMoney(s.outstandingBalance)}</span></div>
+          <div class="stat-row"><span class="stat-label">Status</span><span class="chip ${/paid/i.test(s.status) && !/partial|pending/i.test(s.status) ? 'success' : ''}">${escapeHtml(s.status)}</span></div>
+        `;
+
+        const assignments = data.assignments || [];
+        if (!assignments.length) {
+          listEl.innerHTML = '<div class="card"><p class="muted">No fees have been assigned to your account yet.</p></div>';
+        } else {
+          listEl.innerHTML = assignments.map(a => {
+            const paidPct = a.totalAmount > 0 ? Math.min(100, (a.amountPaid / a.totalAmount) * 100) : 0;
+            const canPay = Number(a.balance) > 0;
+            return `
+              <div class="card" id="assignment-${a.id}">
+                <div class="section-heading">
+                  <div>
+                    <h2>${escapeHtml(a.title)}</h2>
+                    <p class="muted">${a.dueDate ? `Due: ${escapeHtml(a.dueDate)}` : 'No due date'}</p>
+                  </div>
+                  <span class="chip ${a.status === 'paid' ? 'success' : ''}">${escapeHtml(a.status)}</span>
+                </div>
+                <div class="stat-row"><span class="stat-label">Total</span><span class="stat-value">${fmtMoney(a.totalAmount)}</span></div>
+                <div class="stat-row"><span class="stat-label">Paid</span><span>${fmtMoney(a.amountPaid)}</span></div>
+                <div class="stat-row"><span class="stat-label">Balance</span><span style="font-weight:700; color:${a.balance>0?'#c25252':'#2f7a58'};">${fmtMoney(a.balance)}</span></div>
+                <div class="progress" aria-label="Payment progress"><span style="width:${paidPct}%"></span></div>
+                <p class="muted" style="margin-top:8px;">${Math.round(paidPct)}% paid</p>
+                ${canPay ? `
+                  <div style="margin-top:12px;">
+                    <label class="field-label" for="amt-${a.id}">Pay amount (₹)</label>
+                    <input id="amt-${a.id}" type="number" min="1" max="${escapeHtml(a.balance)}" step="1" placeholder="Enter amount (max ${escapeHtml(a.balance)})" value="${escapeHtml(a.balance)}">
+                    <div class="action-row">
+                      <button class="btn" data-action="pay-mock" data-id="${a.id}">Pay now (Demo)</button>
+                      <button class="btn secondary" data-action="pay-razorpay" data-id="${a.id}">Pay with Razorpay</button>
+                    </div>
+                    <p class="muted" style="margin-top:8px;">Demo mode confirms payment locally. Razorpay mode requires server keys and verifies signature before marking paid.</p>
+                    <div class="error" id="payerr-${a.id}"></div>
+                  </div>
+                ` : `<p class="success" style="margin-top:12px;">This fee is fully paid.</p>`}
+              </div>`;
+          }).join('');
+
+          listEl.querySelectorAll('[data-action="pay-mock"]').forEach(btn => btn.addEventListener('click', () => pay(btn.dataset.id, 'mock')));
+          listEl.querySelectorAll('[data-action="pay-razorpay"]').forEach(btn => btn.addEventListener('click', () => pay(btn.dataset.id, 'razorpay')));
+        }
+
+        const payments = data.payments || [];
+        if (!payments.length) {
+          histEl.innerHTML = '<p class="muted">No payment transactions yet.</p>';
+        } else {
+          histEl.innerHTML = `
+            <div style="overflow:auto;">
+              <table style="width:100%; border-collapse:collapse; font-size:0.9rem;">
+                <thead>
+                  <tr style="text-align:left; border-bottom:1px solid var(--border-subtle);">
+                    <th style="padding:8px 6px;">Date</th>
+                    <th style="padding:8px 6px;">Fee</th>
+                    <th style="padding:8px 6px;">Amount</th>
+                    <th style="padding:8px 6px;">Method</th>
+                    <th style="padding:8px 6px;">Status</th>
+                    <th style="padding:8px 6px;">Receipt</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${payments.map(p => `
+                    <tr style="border-bottom:1px solid var(--border-subtle);">
+                      <td style="padding:8px 6px; white-space:nowrap;">${fmtDate(p.paid_at || p.created_at)}<div class="muted" style="font-size:0.72rem;">${p.created_at && p.paid_at && p.paid_at !== p.created_at ? 'Created '+fmtDate(p.created_at) : ''}</div></td>
+                      <td style="padding:8px 6px;">${escapeHtml(p.assignment_title || ('#'+p.assignment_id))}<div class="muted" style="font-size:0.72rem;">Txn #${escapeHtml(p.id)}</div></td>
+                      <td style="padding:8px 6px; font-weight:700;">${fmtMoney(p.amount)}</td>
+                      <td style="padding:8px 6px;">${escapeHtml(p.method || '')}${p.razorpay_payment_id ? `<div class="muted" style="font-size:0.72rem;">${escapeHtml(p.razorpay_payment_id)}</div>` : ''}</td>
+                      <td style="padding:8px 6px;"><span class="badge ${escapeHtml(p.status)}">${escapeHtml(p.status)}</span>${p.failure_reason ? `<div class="muted" style="font-size:0.72rem;">${escapeHtml(p.failure_reason)}</div>` : ''}</td>
+                      <td style="padding:8px 6px;">${p.status === 'paid' ? `<button class="btn secondary" style="min-height:32px;padding:6px 10px;font-size:0.78rem;" data-receipt="${p.id}">View</button>` : '<span class="muted">-</span>'}</td>
+                    </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>`;
+          histEl.querySelectorAll('[data-receipt]').forEach(btn => btn.addEventListener('click', () => showReceipt(btn.dataset.receipt)));
+        }
+      } catch (err) {
+        summaryEl.innerHTML = `<span class="error">${escapeHtml(err.message)}</span>`;
+        listEl.innerHTML = '';
+        histEl.innerHTML = `<span class="error">${escapeHtml(err.message)}</span>`;
+      }
+    }
+
+    async function pay(assignmentId, method) {
+      const errEl = document.getElementById(`payerr-${assignmentId}`);
+      const amtEl = document.getElementById(`amt-${assignmentId}`);
+      errEl.textContent = '';
+      const amount = Number(amtEl.value);
+      if (!Number.isFinite(amount) || amount <= 0) { errEl.textContent = 'Enter a valid amount.'; return; }
+      const max = Number(amtEl.max);
+      if (Number.isFinite(max) && amount > max) { errEl.textContent = `Amount cannot exceed outstanding balance (₹${max}).`; return; }
+      const idempotencyKey = `fee_${assignmentId}_${Date.now()}_${Math.random().toString(36).slice(2,8)}`;
+      try {
+        const res = await Kahe.api(`/api/student/fees/${assignmentId}/payments`, {
+          method: 'POST',
+          body: JSON.stringify({ amount, method, idempotencyKey })
+        });
+        if (res.mode === 'razorpay') {
+          errEl.textContent = 'Razorpay order created. Complete verification using the Razorpay checkout flow (server verification endpoint is ready). If you do not have checkout configured on this page, use Demo mode.';
+          // We keep integration server-ready; client checkout script can be added when key is configured.
+          // For safety, do not mark paid here.
+          return;
+        }
+        if (res.mode === 'mock' && res.payment && res.payment.id) {
+          const confirm = await Kahe.api(`/api/student/fees/payments/${res.payment.id}/confirm-mock`, { method: 'POST' });
+          if (confirm.ok) {
+            await loadFees();
+            // show receipt quick link by opening it
+            if (confirm.payment && confirm.payment.id) showReceipt(confirm.payment.id);
+          }
+          return;
+        }
+        await loadFees();
+      } catch (err) {
+        errEl.textContent = err.message || 'Payment failed.';
+      }
+    }
+
+    async function showReceipt(paymentId) {
+      const overlay = document.getElementById('receiptOverlay');
+      const body = document.getElementById('receiptBody');
+      overlay.classList.add('show');
+      overlay.setAttribute('aria-hidden', 'false');
+      body.innerHTML = 'Loading...';
+      try {
+        const data = await Kahe.api(`/api/student/fees/payments/${paymentId}/receipt`);
+        const p = data.payment;
+        const a = data.assignment;
+        const s = data.student || {};
+        body.innerHTML = `
+          <div class="verification-details" style="margin-top:8px;">
+            <div class="detail-row"><span class="detail-label">Receipt no</span><span class="detail-value">${escapeHtml(data.receipt.receiptNo)}</span></div>
+            <div class="detail-row"><span class="detail-label">Student</span><span class="detail-value">${escapeHtml(s.name || '')} ${s.studentId ? '('+escapeHtml(s.studentId)+')' : ''}</span></div>
+            <div class="detail-row"><span class="detail-label">Fee</span><span class="detail-value">${escapeHtml(a ? a.title : '')}</span></div>
+            <div class="detail-row"><span class="detail-label">Amount paid</span><span class="detail-value">${fmtMoney(p.amount)}</span></div>
+            <div class="detail-row"><span class="detail-label">Status</span><span class="detail-value">${escapeHtml(p.status)}</span></div>
+            <div class="detail-row"><span class="detail-label">Method</span><span class="detail-value">${escapeHtml(p.method || '')}</span></div>
+            <div class="detail-row"><span class="detail-label">Paid at</span><span class="detail-value">${fmtDate(p.paid_at || p.created_at)}</span></div>
+            <div class="detail-row"><span class="detail-label">Total assigned</span><span class="detail-value">${fmtMoney(a ? a.totalAmount : 0)}</span></div>
+            <div class="detail-row"><span class="detail-label">Total paid (all)</span><span class="detail-value">${fmtMoney(a ? a.amountPaid : 0)}</span></div>
+            <div class="detail-row"><span class="detail-label">Outstanding balance</span><span class="detail-value">${fmtMoney(a ? a.balance : 0)}</span></div>
+            ${p.razorpay_payment_id ? `<div class="detail-row"><span class="detail-label">Razorpay payment ID</span><span class="detail-value">${escapeHtml(p.razorpay_payment_id)}</span></div>` : ''}
+          </div>`;
+      } catch (err) {
+        body.innerHTML = `<span class="error">${escapeHtml(err.message)}</span>`;
+      }
+    }
+
+    document.getElementById('closeReceiptBtn').addEventListener('click', () => {
+      const overlay = document.getElementById('receiptOverlay');
+      overlay.classList.remove('show');
+      overlay.setAttribute('aria-hidden', 'true');
+    });
+    document.getElementById('printReceiptBtn').addEventListener('click', () => {
+      const content = document.getElementById('receiptBody').innerHTML;
+      const w = window.open('', '_blank', 'width=700,height=700');
+      if (!w) return;
+      w.document.write(`<!DOCTYPE html><html><head><title>KAMPUS Receipt</title>
+        <style>body{font-family:Arial,sans-serif;padding:24px;color:#1e2b32;} h1{margin:0 0 8px;} .row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #ddd;gap:16px;} .label{color:#666;}</style>
+        </head><body><h1>KAMPUS Fee Receipt</h1><div>${content}</div><script>window.onload=()=>window.print();</script></body></html>`);
+      w.document.close();
+    });
+
+    loadFees();
+  </script>
+</body>
+</html>

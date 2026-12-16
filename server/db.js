@@ -2,7 +2,7 @@ const Database = require('better-sqlite3');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 
-const db = new Database(path.join(__dirname, '..', 'kahe.sqlite'));
+const db = new Database(process.env.DB_PATH || path.join(__dirname, '..', 'kahe.sqlite'));
 db.pragma('journal_mode = WAL');
 
 db.exec(`
@@ -105,11 +105,182 @@ CREATE TABLE IF NOT EXISTS student_status (
   FOREIGN KEY(user_id) REFERENCES users(id)
 );
 
+-- Digital identity: one active signed QR token per student (token value never stores PII).
+CREATE TABLE IF NOT EXISTS student_identity_tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  token_jti TEXT NOT NULL UNIQUE,
+  token_value TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active', -- active | revoked | replaced
+  issued_at TEXT DEFAULT (datetime('now')),
+  revoked_at TEXT,
+  FOREIGN KEY(user_id) REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_identity_user_status ON student_identity_tokens(user_id, status);
+
+-- Attendance: gate entry/exit and classroom attendance.
+CREATE TABLE IF NOT EXISTS attendance_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  kind TEXT NOT NULL, -- gate | classroom
+  direction TEXT, -- in | out (gate); NULL for classroom
+  status TEXT NOT NULL DEFAULT 'present', -- present | absent | late
+  source TEXT NOT NULL DEFAULT 'manual', -- qr | manual
+  location TEXT,
+  note TEXT,
+  marked_by INTEGER, -- staff/admin user id
+  recorded_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY(user_id) REFERENCES users(id),
+  FOREIGN KEY(marked_by) REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_attendance_user_time ON attendance_logs(user_id, recorded_at DESC);
+
+-- Fee assignments (admin assigns a fee to a student).
+CREATE TABLE IF NOT EXISTS fee_assignments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  total_amount REAL NOT NULL,
+  due_date TEXT,
+  created_by INTEGER,
+  created_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY(user_id) REFERENCES users(id),
+  FOREIGN KEY(created_by) REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_fee_assignments_user ON fee_assignments(user_id);
+
+-- Fee payments / transactions (supports partial installments).
+CREATE TABLE IF NOT EXISTS fee_payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  assignment_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  amount REAL NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'INR',
+  method TEXT NOT NULL DEFAULT 'mock', -- mock | razorpay | cash
+  status TEXT NOT NULL DEFAULT 'pending', -- pending | paid | failed | refunded
+  razorpay_order_id TEXT,
+  razorpay_payment_id TEXT,
+  razorpay_signature TEXT,
+  receipt_no TEXT,
+  idempotency_key TEXT,
+  notes TEXT,
+  created_at TEXT DEFAULT (datetime('now')),
+  paid_at TEXT,
+  verified_at TEXT,
+  FOREIGN KEY(assignment_id) REFERENCES fee_assignments(id),
+  FOREIGN KEY(user_id) REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_fee_payments_assignment ON fee_payments(assignment_id);
+CREATE INDEX IF NOT EXISTS idx_fee_payments_user ON fee_payments(user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_fee_payments_rzp_order ON fee_payments(razorpay_order_id) WHERE razorpay_order_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_fee_payments_idempotency ON fee_payments(idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+-- Parent/guardian contact info for a student.
+CREATE TABLE IF NOT EXISTS parent_contacts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  relation TEXT,
+  phone TEXT,
+  email TEXT,
+  is_primary INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY(user_id) REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_parent_contacts_user ON parent_contacts(user_id);
+
+-- In-app notifications.
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'info',
+  is_read INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY(user_id) REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, is_read, created_at DESC);
+
 -- Tracks one-time upgrades so staff edits are never overwritten on restart.
 CREATE TABLE IF NOT EXISTS app_meta (
   key TEXT PRIMARY KEY,
   value TEXT
 );
+
+-- Centralized application settings (non-secret config stored as JSON).
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_by INTEGER,
+  updated_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY(updated_by) REFERENCES users(id)
+);
+
+-- Audit log for sensitive/admin actions.
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor_user_id INTEGER,
+  action TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT,
+  details_json TEXT,
+  created_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY(actor_user_id) REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON audit_logs(entity_type, entity_id);
+
+-- Messaging: conversations and membership.
+CREATE TABLE IF NOT EXISTS conversations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  type TEXT NOT NULL DEFAULT 'direct', -- direct | group
+  title TEXT,
+  created_by INTEGER,
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now')),
+  last_message_at TEXT,
+  last_message_preview TEXT,
+  is_announcement INTEGER NOT NULL DEFAULT 0,
+  metadata_json TEXT,
+  FOREIGN KEY(created_by) REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_conversations_updated ON conversations(updated_at DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS conversation_members (
+  conversation_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  role TEXT NOT NULL DEFAULT 'member', -- member | admin
+  joined_at TEXT DEFAULT (datetime('now')),
+  last_read_message_id INTEGER DEFAULT 0,
+  muted INTEGER NOT NULL DEFAULT 0,
+  archived INTEGER NOT NULL DEFAULT 0,
+  removed_at TEXT,
+  PRIMARY KEY (conversation_id, user_id),
+  FOREIGN KEY(conversation_id) REFERENCES conversations(id),
+  FOREIGN KEY(user_id) REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_conv_members_user ON conversation_members(user_id, archived, removed_at);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  conversation_id INTEGER NOT NULL,
+  sender_user_id INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'text',
+  reply_to_message_id INTEGER,
+  created_at TEXT DEFAULT (datetime('now')),
+  edited_at TEXT,
+  deleted_at TEXT,
+  deleted_by INTEGER,
+  metadata_json TEXT,
+  FOREIGN KEY(conversation_id) REFERENCES conversations(id),
+  FOREIGN KEY(sender_user_id) REFERENCES users(id),
+  FOREIGN KEY(reply_to_message_id) REFERENCES messages(id),
+  FOREIGN KEY(deleted_by) REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_sender ON messages(sender_user_id, id DESC);
 `);
 
 // Schema upgrades for databases created by older versions.
@@ -121,6 +292,29 @@ ensureColumn('menu_items', 'category', "ALTER TABLE menu_items ADD COLUMN catego
 ensureColumn('menu_items', 'stock_quantity', 'ALTER TABLE menu_items ADD COLUMN stock_quantity INTEGER');
 ensureColumn('orders', 'qr_token_value', 'ALTER TABLE orders ADD COLUMN qr_token_value TEXT');
 ensureColumn('orders', 'reservation_expires_at', 'ALTER TABLE orders ADD COLUMN reservation_expires_at TEXT');
+
+// User/settings/profile upgrades
+ensureColumn('users', 'phone', "ALTER TABLE users ADD COLUMN phone TEXT");
+ensureColumn('users', 'department', "ALTER TABLE users ADD COLUMN department TEXT");
+ensureColumn('users', 'year', "ALTER TABLE users ADD COLUMN year TEXT");
+ensureColumn('users', 'token_version', "ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0");
+ensureColumn('users', 'password_changed_at', "ALTER TABLE users ADD COLUMN password_changed_at TEXT");
+
+// Fee/payment hardening upgrades
+ensureColumn('fee_payments', 'amount_paise', "ALTER TABLE fee_payments ADD COLUMN amount_paise INTEGER");
+ensureColumn('fee_payments', 'gateway_order_amount_paise', "ALTER TABLE fee_payments ADD COLUMN gateway_order_amount_paise INTEGER");
+ensureColumn('fee_payments', 'gateway_currency', "ALTER TABLE fee_payments ADD COLUMN gateway_currency TEXT");
+ensureColumn('fee_payments', 'updated_at', "ALTER TABLE fee_payments ADD COLUMN updated_at TEXT");
+ensureColumn('fee_payments', 'failure_reason', "ALTER TABLE fee_payments ADD COLUMN failure_reason TEXT");
+ensureColumn('fee_payments', 'cancelled_at', "ALTER TABLE fee_payments ADD COLUMN cancelled_at TEXT");
+ensureColumn('fee_payments', 'refunded_at', "ALTER TABLE fee_payments ADD COLUMN refunded_at TEXT");
+
+// Backfill amount_paise for existing rows
+try {
+  db.exec(`UPDATE fee_payments SET amount_paise = CAST(ROUND(amount * 100) AS INTEGER) WHERE amount_paise IS NULL AND amount IS NOT NULL`);
+} catch (e) { /* ignore */ }
+
+db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_fee_payments_rzp_payment ON fee_payments(razorpay_payment_id) WHERE razorpay_payment_id IS NOT NULL AND status = 'paid'`);
 ensureColumn('orders', 'cancelled_at', 'ALTER TABLE orders ADD COLUMN cancelled_at TEXT');
 ensureColumn('orders', 'picked_up_by', 'ALTER TABLE orders ADD COLUMN picked_up_by INTEGER REFERENCES users(id)');
 ensureColumn('users', 'student_id', 'ALTER TABLE users ADD COLUMN student_id TEXT');
@@ -249,5 +443,23 @@ runOnce('legacy-menu-items-v1', () => {
     ['Tea', 12, 'Snacks & Beverages', null]
   ].forEach(([name, price, category, stock]) => insertMenuIfMissing.run(name, price, category, stock, name));
 });
+
+// Demo fee assignment for the seeded student (id 1) so the fee dashboard is usable out of the box.
+runOnce('seed-demo-fee-v1', () => {
+  const student = db.prepare("SELECT id FROM users WHERE email = ?").get('student@college.edu');
+  if (!student) return;
+  const exists = db.prepare('SELECT 1 FROM fee_assignments WHERE user_id = ?').get(student.id);
+  if (exists) return;
+  const info = db.prepare(
+    "INSERT INTO fee_assignments (user_id, title, total_amount, due_date, created_by) VALUES (?, ?, ?, ?, NULL)"
+  ).run(student.id, 'Semester Tuition Fee', 100000, '2026-12-31');
+  db.prepare('INSERT INTO notifications (user_id, title, body, kind) VALUES (?, ?, ?, ?)').run(
+    student.id,
+    'Fee assigned',
+    'Semester Tuition Fee (₹100000) has been assigned to your account. You can pay in installments.',
+    'fee'
+  );
+});
+
 
 module.exports = db;

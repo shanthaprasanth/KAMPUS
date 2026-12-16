@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Messages - KAMPUS</title>
+<script src="/shared/theme.js"></script>
+<link rel="stylesheet" href="/shared/style.css">
+</head>
+<body>
+  <div class="topbar">
+    <a href="/index.html">&larr; Home</a>
+    <span>Messages</span>
+  </div>
+  <div class="container">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">KAMPUS INBOX</p>
+        <h1 style="margin-bottom:4px;">Messages</h1>
+        <p class="muted">Direct and group conversations with your campus.</p>
+      </div>
+      <button class="btn secondary" id="newMsgBtn" type="button" style="white-space:nowrap;">New message</button>
+    </div>
+
+    <div class="card" id="newMsgCard" style="display:none;">
+      <h2>Start a conversation</h2>
+      <label class="field-label" for="recipientSelect">Recipient</label>
+      <select id="recipientSelect"><option value="">Loading recipients...</option></select>
+      <p class="muted">You can only message people allowed by campus policy.</p>
+      <div id="newMsgError" class="error"></div>
+      <div class="action-row">
+        <button class="btn" id="startConversationBtn" type="button">Start</button>
+        <button class="btn secondary" id="cancelNewMsgBtn" type="button">Cancel</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        <input id="searchInput" placeholder="Search messages..." style="margin-bottom:0; flex:1 1 180px;">
+        <button class="btn secondary" id="searchBtn" type="button">Search</button>
+      </div>
+      <div id="searchResults" style="display:none;"></div>
+    </div>
+
+    <div class="card" id="inboxCard">
+      <div class="section-heading">
+        <h2 style="margin:0;">Inbox</h2>
+        <button class="btn secondary" id="refreshBtn" type="button">Refresh</button>
+      </div>
+      <div id="conversationList" class="muted">Loading...</div>
+    </div>
+
+    <div class="card" id="threadCard" style="display:none;">
+      <div class="section-heading">
+        <div>
+          <button class="btn secondary" id="backToInboxBtn" type="button" style="min-height:32px;padding:6px 10px;font-size:0.78rem;margin-bottom:8px;">&larr; Back</button>
+          <h2 id="threadTitle" style="margin:0;">Conversation</h2>
+          <p class="muted" id="threadMeta"></p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn secondary" id="muteBtn" type="button" style="min-height:32px;padding:6px 10px;font-size:0.78rem;">Mute</button>
+          <button class="btn secondary" id="archiveBtn" type="button" style="min-height:32px;padding:6px 10px;font-size:0.78rem;">Archive</button>
+        </div>
+      </div>
+      <div id="messageList" style="display:flex; flex-direction:column; gap:10px; max-height:52vh; overflow:auto; padding:4px 2px; margin-bottom:12px;"></div>
+      <div id="replyBar" class="muted" style="display:none; margin-bottom:8px; padding:8px 10px; border:1px solid var(--border-subtle); border-radius:10px; background:var(--surface-soft);"></div>
+      <label class="field-label" for="messageInput">Message</label>
+      <textarea id="messageInput" placeholder="Type a message..." style="min-height:90px;"></textarea>
+      <div id="sendError" class="error"></div>
+      <div class="action-row">
+        <button class="btn" id="sendBtn" type="button">Send</button>
+        <span class="muted" id="sendHint"></span>
+      </div>
+    </div>
+  </div>
+
+  <script src="/shared/auth.js"></script>
+  <script src="/shared/nav.js"></script>
+  <script>
+    Kahe.requireLogin();
+    const me = Kahe.getUser() || {};
+    const esc = (v) => String(v ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+    const fmt = (v) => { if(!v) return ''; const d=new Date(String(v).replace(' ','T')); return Number.isFinite(d.getTime())?d.toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):v; };
+
+    let conversations = [];
+    let activeId = null;
+    let activeConversation = null;
+    let replyTo = null;
+    let pollTimer = null;
+
+    function setActive(id) {
+      activeId = id ? Number(id) : null;
+      document.getElementById('threadCard').style.display = activeId ? 'block' : 'none';
+      document.getElementById('inboxCard').style.display = activeId ? 'none' : 'block';
+      if (!activeId) { activeConversation = null; replyTo = null; renderReplyBar(); }
+    }
+
+    async function loadRecipients() {
+      const sel = document.getElementById('recipientSelect');
+      try {
+        const data = await Kahe.api('/api/messages/recipients');
+        const items = data.recipients || [];
+        if (!items.length) { sel.innerHTML = '<option value="">No recipients available</option>'; return; }
+        sel.innerHTML = '<option value="">Select a recipient</option>' + items.map(u => `<option value="${u.id}">${esc(u.name)} (${esc(u.role)}${u.studentId ? ' · '+esc(u.studentId) : ''})</option>`).join('');
+      } catch (e) {
+        sel.innerHTML = `<option value="">${esc(e.message)}</option>`;
+      }
+    }
+
+    async function loadConversations() {
+      const el = document.getElementById('conversationList');
+      try {
+        const data = await Kahe.api('/api/messages/conversations');
+        conversations = data.conversations || [];
+        if (!conversations.length) {
+          el.innerHTML = '<p class="muted">No conversations yet. Start a new message to begin.</p>';
+          return;
+        }
+        el.innerHTML = conversations.map(c => `
+          <div class="recent-order" data-open="${c.id}" style="cursor:pointer; align-items:flex-start;">
+            <span class="recent-icon" aria-hidden="true"><svg viewBox="0 0 24 24" style="width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;"><path d="M4 5h16v10H7l-3 4V5z"/></svg></span>
+            <span class="recent-info" style="min-width:0;">
+              <strong style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <span>${esc(c.title || 'Conversation')}</span>
+                ${c.type === 'group' ? '<span class="chip">Group</span>' : ''}
+                ${c.isAnnouncement ? '<span class="chip">Announcement</span>' : ''}
+                ${c.muted ? '<span class="chip">Muted</span>' : ''}
+                ${c.archived ? '<span class="chip">Archived</span>' : ''}
+              </strong>
+              <span class="muted" style="display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(c.lastMessagePreview || 'No messages yet')}</span>
+              <span class="muted" style="font-size:0.76rem;">${esc(fmt(c.lastMessageAt || c.updatedAt || ''))}</span>
+            </span>
+            ${c.unreadCount ? `<span class="badge paid">${esc(c.unreadCount)}</span>` : '<span class="muted" style="font-size:0.76rem;">Open</span>'}
+          </div>
+        `).join('');
+        el.querySelectorAll('[data-open]').forEach(node => node.addEventListener('click', () => openConversation(node.dataset.open)));
+      } catch (e) {
+        el.innerHTML = `<span class="error">${esc(e.message)}</span>`;
+      }
+    }
+
+    function renderReplyBar() {
+      const bar = document.getElementById('replyBar');
+      if (!replyTo) { bar.style.display='none'; bar.innerHTML=''; return; }
+      bar.style.display = 'block';
+      bar.innerHTML = `Replying to <strong>${esc(replyTo.senderName || 'message')}</strong>: ${esc((replyTo.body||'').slice(0,80))} <button class="text-link" id="cancelReplyBtn" type="button" style="margin-left:8px;">Cancel</button>`;
+      document.getElementById('cancelReplyBtn').addEventListener('click', ()=>{ replyTo=null; renderReplyBar(); });
+    }
+
+    async function openConversation(id) {
+      setActive(id);
+      const list = document.getElementById('messageList');
+      list.innerHTML = '<p class="muted">Loading messages...</p>';
+      try {
+        const data = await Kahe.api(`/api/messages/conversations/${id}/messages?limit=80`);
+        activeConversation = data.conversation;
+        document.getElementById('threadTitle').textContent = data.conversation.title || 'Conversation';
+        document.getElementById('threadMeta').textContent = data.conversation.isAnnouncement ? 'Announcement channel (admins can post).' : 'Conversation';
+        renderMessages(data.messages || []);
+        await Kahe.api(`/api/messages/conversations/${id}/read`, { method:'POST' }).catch(()=>{});
+        loadConversations();
+      } catch (e) {
+        list.innerHTML = `<span class="error">${esc(e.message)}</span>`;
+      }
+    }
+
+    function renderMessages(messages) {
+      const list = document.getElementById('messageList');
+      if (!messages.length) { list.innerHTML = '<p class="muted">No messages yet. Say hello.</p>'; return; }
+      list.innerHTML = messages.map(m => {
+        const mine = !!m.isMine;
+        const deleted = !!m.deletedAt;
+        return `
+          <div style="display:flex; justify-content:${mine ? 'flex-end' : 'flex-start'};">
+            <div style="max-width:88%; padding:10px 12px; border-radius:14px; border:1px solid ${mine ? 'rgba(15,118,110,0.18)' : 'var(--border-subtle)'}; background:${mine ? 'linear-gradient(180deg, rgba(232,248,246,0.96), rgba(220,243,244,0.9))' : 'var(--surface-soft)'};">
+              <div style="display:flex; gap:8px; align-items:baseline; justify-content:space-between;">
+                <strong style="font-size:0.82rem; color:var(--ink);">${esc(m.senderName || (mine?'You':''))}</strong>
+                <span class="muted" style="font-size:0.72rem; white-space:nowrap;">${esc(fmt(m.createdAt))}${m.editedAt ? ' · edited' : ''}</span>
+              </div>
+              ${m.replyToMessageId ? `<div class="muted" style="font-size:0.74rem; margin-top:4px;">Replying to #${esc(m.replyToMessageId)}</div>` : ''}
+              <div style="margin-top:6px; white-space:pre-wrap; color:${deleted ? 'var(--muted)' : 'var(--ink-soft)'}; font-size:0.92rem;">${deleted ? '<em>Message deleted</em>' : esc(m.body)}</div>
+              <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+                ${!deleted ? `<button class="text-link" data-reply="${m.id}" type="button" style="font-size:0.76rem;">Reply</button>` : ''}
+                ${mine && !deleted ? `<button class="text-link" data-edit="${m.id}" type="button" style="font-size:0.76rem;">Edit</button>` : ''}
+                ${(mine || me.role==='admin') && !deleted ? `<button class="text-link" data-delete="${m.id}" type="button" style="font-size:0.76rem;color:#c25252;">Delete</button>` : ''}
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+      list.scrollTop = list.scrollHeight;
+      list.querySelectorAll('[data-reply]').forEach(btn => btn.addEventListener('click', () => {
+        const msg = messages.find(x => String(x.id) === String(btn.dataset.reply));
+        if (msg) { replyTo = { id: msg.id, senderName: msg.senderName, body: msg.body }; renderReplyBar(); document.getElementById('messageInput').focus(); }
+      }));
+      list.querySelectorAll('[data-edit]').forEach(btn => btn.addEventListener('click', async () => {
+        const msg = messages.find(x => String(x.id) === String(btn.dataset.edit));
+        if (!msg) return;
+        const next = prompt('Edit message:', msg.body || '');
+        if (next === null) return;
+        try { await Kahe.api(`/api/messages/${msg.id}`, { method:'PATCH', body: JSON.stringify({ body: next }) }); openConversation(activeId); }
+        catch (e) { alert(e.message); }
+      }));
+      list.querySelectorAll('[data-delete]').forEach(btn => btn.addEventListener('click', async () => {
+        if (!confirm('Delete this message?')) return;
+        try { await Kahe.api(`/api/messages/${btn.dataset.delete}`, { method:'DELETE' }); openConversation(activeId); }
+        catch (e) { alert(e.message); }
+      }));
+    }
+
+    async function sendMessage() {
+      const err = document.getElementById('sendError'); err.textContent = '';
+      const input = document.getElementById('messageInput');
+      const body = input.value.trim();
+      if (!activeId) return;
+      if (!body) { err.textContent = 'Type a message.'; return; }
+      const btn = document.getElementById('sendBtn'); btn.disabled = true;
+      try {
+        await Kahe.api(`/api/messages/conversations/${activeId}/messages`, { method:'POST', body: JSON.stringify({ body, replyToMessageId: replyTo ? replyTo.id : undefined }) });
+        input.value = '';
+        replyTo = null; renderReplyBar();
+        await openConversation(activeId);
+      } catch (e) { err.textContent = e.message; }
+      finally { btn.disabled = false; }
+    }
+
+    async function startConversation() {
+      const err = document.getElementById('newMsgError'); err.textContent = '';
+      const recipientId = Number(document.getElementById('recipientSelect').value);
+      if (!recipientId) { err.textContent = 'Select a recipient.'; return; }
+      try {
+        const data = await Kahe.api('/api/messages/conversations/direct', { method:'POST', body: JSON.stringify({ recipientId }) });
+        document.getElementById('newMsgCard').style.display = 'none';
+        await loadConversations();
+        openConversation(data.conversationId || (data.conversation && data.conversation.id));
+      } catch (e) { err.textContent = e.message; }
+    }
+
+    async function searchMessages() {
+      const q = document.getElementById('searchInput').value.trim();
+      const box = document.getElementById('searchResults');
+      if (!q) { box.style.display='none'; box.innerHTML=''; return; }
+      box.style.display = 'block';
+      box.innerHTML = '<p class="muted">Searching...</p>';
+      try {
+        const data = await Kahe.api(`/api/messages/search?q=${encodeURIComponent(q)}`);
+        const items = data.results || [];
+        if (!items.length) { box.innerHTML = '<p class="muted">No matching messages.</p>'; return; }
+        box.innerHTML = `<p class="muted" style="margin-bottom:8px;">Results</p>` + items.map(r => `
+          <div class="stat-row" data-open-result="${r.conversation_id}" style="cursor:pointer;">
+            <div>
+              <div style="font-weight:700; color:var(--ink);">${esc(r.sender_name || 'User')}</div>
+              <div class="muted">${esc(r.body || '')}</div>
+            </div>
+            <span class="muted" style="font-size:0.76rem;">${esc(fmt(r.created_at))}</span>
+          </div>`).join('');
+        box.querySelectorAll('[data-open-result]').forEach(n => n.addEventListener('click', () => openConversation(n.dataset.openResult)));
+      } catch (e) { box.innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+    }
+
+    document.getElementById('newMsgBtn').addEventListener('click', async () => {
+      const card = document.getElementById('newMsgCard');
+      card.style.display = card.style.display === 'none' ? 'block' : 'none';
+      if (card.style.display === 'block') loadRecipients();
+    });
+    document.getElementById('cancelNewMsgBtn').addEventListener('click', () => document.getElementById('newMsgCard').style.display='none');
+    document.getElementById('startConversationBtn').addEventListener('click', startConversation);
+    document.getElementById('refreshBtn').addEventListener('click', loadConversations);
+    document.getElementById('sendBtn').addEventListener('click', sendMessage);
+    document.getElementById('backToInboxBtn').addEventListener('click', () => { setActive(null); loadConversations(); });
+    document.getElementById('searchBtn').addEventListener('click', searchMessages);
+    document.getElementById('searchInput').addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); searchMessages(); }});
+    document.getElementById('messageInput').addEventListener('keydown', (e)=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendMessage(); }});
+
+    document.getElementById('muteBtn').addEventListener('click', async () => {
+      if (!activeId || !activeConversation) return;
+      try { await Kahe.api(`/api/messages/conversations/${activeId}/settings`, { method:'POST', body: JSON.stringify({ muted: !activeConversation.muted }) }); activeConversation.muted = !activeConversation.muted; alert(activeConversation.muted ? 'Conversation muted.' : 'Conversation unmuted.'); } catch(e){ alert(e.message); }
+    });
+    document.getElementById('archiveBtn').addEventListener('click', async () => {
+      if (!activeId) return;
+      try { await Kahe.api(`/api/messages/conversations/${activeId}/settings`, { method:'POST', body: JSON.stringify({ archived: true }) }); setActive(null); loadConversations(); } catch(e){ alert(e.message); }
+    });
+
+    loadConversations();
+    // lightweight refresh while on inbox/thread
+    pollTimer = setInterval(() => { if (activeId) openConversation(activeId); else loadConversations(); }, 15000);
+    window.addEventListener('beforeunload', () => clearInterval(pollTimer));
+  </script>
+</body>
+</html>

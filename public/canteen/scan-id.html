@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scan Student ID - KAMPUS</title>
+<script src="/shared/theme.js"></script>
+<link rel="stylesheet" href="/shared/style.css">
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+</head>
+<body>
+  <div class="topbar">
+    <a href="/index.html">&larr; KAMPUS</a>
+    <span>Scan Student ID</span>
+  </div>
+  <div class="container">
+    <div class="card scan-shell">
+      <p class="eyebrow">IDENTITY & ATTENDANCE</p>
+      <h1>Scan Student ID QR</h1>
+      <p class="muted" style="margin-top:-2px;">Scan a student's digital ID QR to verify identity or record gate/classroom attendance.</p>
+
+      <label class="field-label" for="scanMode">Action</label>
+      <select id="scanMode">
+        <option value="verify">Verify identity only</option>
+        <option value="gate-in">Record gate entry</option>
+        <option value="gate-out">Record gate exit</option>
+        <option value="classroom">Record classroom attendance</option>
+      </select>
+      <label class="field-label" for="scanLocation">Location / class (optional)</label>
+      <input id="scanLocation" placeholder="e.g. Main Gate, CSE-301" maxlength="80">
+
+      <div class="scanner-viewport">
+        <div id="reader" aria-label="Camera scanner"></div>
+      </div>
+      <div class="scan-meta">
+        <span class="meta-chip" id="scannerStateChip">Camera: off</span>
+        <span class="meta-chip">Format: QR</span>
+      </div>
+      <p class="muted scan-status" id="scanHint">Press “Start camera” to scan a student ID.</p>
+      <div class="scan-actions">
+        <button class="btn" id="startScanBtn" type="button">Start camera</button>
+        <button class="btn secondary" id="stopScanBtn" type="button" style="display:none;">Stop camera</button>
+      </div>
+      <div id="scanError" class="error"></div>
+    </div>
+
+    <div class="card result-card" id="resultCard" style="display:none;">
+      <p class="eyebrow">RESULT</p>
+      <h2 id="resultTitle"></h2>
+      <p class="muted" id="resultMessage"></p>
+      <div id="resultBody"></div>
+    </div>
+
+    <div class="card">
+      <h2>Manual token entry</h2>
+      <p class="muted">If camera is unavailable, paste the scanned token string.</p>
+      <input id="manualToken" placeholder="Paste ID token">
+      <button class="btn secondary" id="manualBtn" type="button">Verify / Record</button>
+    </div>
+  </div>
+
+  <script src="/shared/auth.js"></script>
+  <script>
+    Kahe.requireLogin();
+    const user = Kahe.getUser();
+    if (!user || (user.role !== 'staff' && user.role !== 'admin')) {
+      document.body.innerHTML = '<div class="container"><div class="card error">Staff access only.</div></div>';
+      throw new Error('unauthorized');
+    }
+
+    function esc(v){ return String(v ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c])); }
+    const stateChip = document.getElementById('scannerStateChip');
+    const hint = document.getElementById('scanHint');
+    const startBtn = document.getElementById('startScanBtn');
+    const stopBtn = document.getElementById('stopScanBtn');
+    let scanner = null, running = false, op = Promise.resolve(), lastValue = '', lastAt = 0, busy = false;
+
+    function setState(s){ stateChip.textContent = `Camera: ${s}`; }
+    function showResult(ok, title, message, details) {
+      const card = document.getElementById('resultCard');
+      card.style.display = 'block';
+      card.className = `card result-card ${ok ? 'is-success' : 'is-error'}`;
+      document.getElementById('resultTitle').textContent = title;
+      document.getElementById('resultMessage').textContent = message || '';
+      document.getElementById('resultBody').innerHTML = details || '';
+    }
+
+    async function handleToken(token) {
+      const clean = String(token || '').trim();
+      if (!clean || busy) return;
+      const now = Date.now();
+      if (clean === lastValue && (now - lastAt) < 2500) return;
+      lastValue = clean; lastAt = now; busy = true;
+      hint.textContent = 'Verifying...';
+      const mode = document.getElementById('scanMode').value;
+      const location = document.getElementById('scanLocation').value.trim();
+      try {
+        let res;
+        if (mode === 'verify') {
+          res = await Kahe.api('/api/identity/verify', { method:'POST', body: JSON.stringify({ token: clean }) });
+          const s = res.student || {};
+          showResult(true, 'ID verified', 'Student identity token is valid and active.', `
+            <div class="verification-details">
+              <div class="detail-row"><span class="detail-label">Name</span><span class="detail-value">${esc(s.name)}</span></div>
+              <div class="detail-row"><span class="detail-label">Student ID</span><span class="detail-value">${esc(s.studentId || '-')}</span></div>
+              <div class="detail-row"><span class="detail-label">Email</span><span class="detail-value">${esc(s.email || '-')}</span></div>
+              <div class="detail-row"><span class="detail-label">Role</span><span class="detail-value">${esc(s.role || '-')}</span></div>
+            </div>`);
+        } else {
+          const payload = { token: clean, kind: mode.startsWith('gate') ? 'gate' : 'classroom', location: location || undefined };
+          if (mode === 'gate-in') payload.direction = 'in';
+          if (mode === 'gate-out') payload.direction = 'out';
+          res = await Kahe.api('/api/attendance/scan', { method:'POST', body: JSON.stringify(payload) });
+          const s = res.student || {};
+          const l = res.log || {};
+          showResult(true, mode.startsWith('gate') ? `Gate ${payload.direction} recorded` : 'Attendance recorded', `${s.name || 'Student'} marked successfully.`, `
+            <div class="verification-details">
+              <div class="detail-row"><span class="detail-label">Name</span><span class="detail-value">${esc(s.name)}</span></div>
+              <div class="detail-row"><span class="detail-label">Student ID</span><span class="detail-value">${esc(s.studentId || '-')}</span></div>
+              <div class="detail-row"><span class="detail-label">Type</span><span class="detail-value">${esc(l.kind)} ${esc(l.direction || '')}</span></div>
+              <div class="detail-row"><span class="detail-label">Time</span><span class="detail-value">${esc(l.recorded_at || '')}</span></div>
+              ${l.location ? `<div class="detail-row"><span class="detail-label">Location</span><span class="detail-value">${esc(l.location)}</span></div>` : ''}
+            </div>`);
+        }
+        hint.textContent = 'Scan complete. You can scan another ID.';
+      } catch (e) {
+        showResult(false, 'Scan failed', e.message || 'Could not verify/record.', '');
+        hint.textContent = 'Ready to scan again.';
+      } finally { busy = false; }
+    }
+
+    async function startScanner() {
+      op = op.then(async () => {
+        if (running) return;
+        document.getElementById('scanError').textContent = '';
+        startBtn.disabled = true;
+        setState('starting...');
+        try {
+          if (!scanner) scanner = new Html5Qrcode('reader');
+          const config = { fps: 10, qrbox: (vw, vh) => {
+            const min = Math.min(vw, vh);
+            const size = Math.max(180, Math.min(280, Math.floor(min * 0.72)));
+            return { width: size, height: size };
+          }, aspectRatio: 1.0, rememberLastUsedCamera: true };
+          const onSuccess = (decodedText) => handleToken(decodedText);
+          try {
+            await scanner.start({ facingMode: 'environment' }, config, onSuccess, () => {});
+          } catch (e) {
+            const cams = await Html5Qrcode.getCameras();
+            if (!cams || !cams.length) throw e;
+            await scanner.start(cams[0].id, config, onSuccess, () => {});
+          }
+          running = true;
+          setState('on');
+          hint.textContent = 'Camera active. Point it at a student ID QR code.';
+          startBtn.style.display = 'none';
+          stopBtn.style.display = 'inline-flex';
+        } catch (e) {
+          setState('off');
+          document.getElementById('scanError').textContent = e.message || 'Could not start camera.';
+          hint.textContent = 'Camera unavailable. You can use manual token entry below.';
+        } finally { startBtn.disabled = false; }
+      });
+      return op;
+    }
+
+    async function stopScanner() {
+      op = op.then(async () => {
+        if (!scanner || !running) { running = false; setState('off'); startBtn.style.display='inline-flex'; stopBtn.style.display='none'; return; }
+        try { await scanner.stop(); await scanner.clear(); } catch (e) {}
+        running = false;
+        setState('off');
+        hint.textContent = 'Camera stopped.';
+        startBtn.style.display = 'inline-flex';
+        stopBtn.style.display = 'none';
+      });
+      return op;
+    }
+
+    startBtn.addEventListener('click', startScanner);
+    stopBtn.addEventListener('click', stopScanner);
+    document.getElementById('manualBtn').addEventListener('click', () => handleToken(document.getElementById('manualToken').value));
+  </script>
+</body>
+</html>

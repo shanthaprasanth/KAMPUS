@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fee Admin - KAMPUS</title>
+<script src="/shared/theme.js"></script>
+<link rel="stylesheet" href="/shared/style.css">
+</head>
+<body>
+  <div class="topbar">
+    <a href="/index.html">&larr; KAMPUS</a>
+    <span>Fee Management</span>
+  </div>
+  <div class="container">
+    <h1>Fee management</h1>
+    <p class="muted">Assign fees, record offline payments, and review student balances (staff/admin).</p>
+
+    <div class="card">
+      <h2>Assign fee</h2>
+      <label class="field-label" for="studentSelect">Student</label>
+      <select id="studentSelect"><option value="">Loading students...</option></select>
+      <label class="field-label" for="feeTitle">Fee title</label>
+      <input id="feeTitle" placeholder="e.g. Semester Tuition Fee" maxlength="120">
+      <label class="field-label" for="feeTotal">Total amount (₹)</label>
+      <input id="feeTotal" type="number" min="1" step="1" placeholder="100000">
+      <label class="field-label" for="feeDue">Due date (optional)</label>
+      <input id="feeDue" type="date">
+      <div id="assignError" class="error"></div>
+      <div id="assignOk" class="success"></div>
+      <button class="btn" id="assignBtn" type="button">Assign fee</button>
+    </div>
+
+    <div class="card">
+      <div class="section-heading">
+        <h2 style="margin:0;">Assignments</h2>
+        <button class="btn secondary" id="refreshBtn" type="button">Refresh</button>
+      </div>
+      <div id="assignments">Loading...</div>
+    </div>
+  </div>
+
+  <script src="/shared/auth.js"></script>
+  <script>
+    Kahe.requireLogin();
+    const user = Kahe.getUser();
+    if (!user || (user.role !== 'staff' && user.role !== 'admin')) {
+      document.body.innerHTML = '<div class="container"><div class="card error">Staff/admin access only.</div></div>';
+      throw new Error('unauthorized');
+    }
+    function esc(v){ return String(v ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c])); }
+    function fmtMoney(n){ const v=Number(n); return Number.isFinite(v)?`₹${v.toLocaleString('en-IN')}`:'₹0'; }
+
+    async function loadStudents() {
+      const sel = document.getElementById('studentSelect');
+      const { students } = await Kahe.api('/api/admin/students');
+      sel.innerHTML = '<option value="">Select a student</option>' + students.map(s => `<option value="${s.id}">${esc(s.name)} (${esc(s.studentId || s.email)})</option>`).join('');
+    }
+
+    async function loadAssignments() {
+      const el = document.getElementById('assignments');
+      try {
+        const { assignments } = await Kahe.api('/api/admin/fees/assignments');
+        if (!assignments.length) { el.innerHTML = '<p class="muted">No fee assignments yet.</p>'; return; }
+        el.innerHTML = assignments.map(a => `
+          <div class="staff-order" style="align-items:flex-start;">
+            <div class="staff-order-main">
+              <strong>${esc(a.title)}</strong>
+              <span class="muted">${esc(a.student ? a.student.name : 'Student')} ${a.student && a.student.studentId ? '('+esc(a.student.studentId)+')' : ''}</span>
+              <span class="muted">Total ${fmtMoney(a.totalAmount)} · Paid ${fmtMoney(a.amountPaid)} · Balance ${fmtMoney(a.balance)}</span>
+              ${Number(a.balance) > 0 ? `
+                <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap; align-items:end;">
+                  <div style="min-width:140px;">
+                    <label class="field-label" for="offline-${a.id}">Record offline payment</label>
+                    <input id="offline-${a.id}" type="number" min="1" max="${esc(a.balance)}" step="1" placeholder="Amount" style="margin-bottom:0;">
+                  </div>
+                  <button class="btn secondary" data-record="${a.id}" style="min-height:40px;">Record cash</button>
+                </div>
+                <div class="error" id="recerr-${a.id}"></div>
+              ` : '<span class="chip success" style="margin-top:6px;width:max-content;">Paid</span>'}
+            </div>
+            <div class="staff-order-meta">
+              <span class="badge ${a.status === 'paid' ? 'picked_up' : a.status === 'partial' ? 'pending' : 'expired'}">${esc(a.status)}</span>
+              <span class="muted">${a.dueDate ? 'Due '+esc(a.dueDate) : ''}</span>
+            </div>
+          </div>`).join('');
+        el.querySelectorAll('[data-record]').forEach(btn => btn.addEventListener('click', async () => {
+          const id = btn.dataset.record;
+          const amt = Number(document.getElementById(`offline-${id}`).value);
+          const err = document.getElementById(`recerr-${id}`); err.textContent = '';
+          if (!Number.isFinite(amt) || amt <= 0) { err.textContent = 'Enter a valid amount.'; return; }
+          btn.disabled = true;
+          try {
+            await Kahe.api(`/api/admin/fees/assignments/${id}/record-offline`, { method:'POST', body: JSON.stringify({ amount: amt }) });
+            loadAssignments();
+          } catch(e) { err.textContent = e.message; }
+          finally { btn.disabled = false; }
+        }));
+      } catch (e) { el.innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+    }
+
+    document.getElementById('assignBtn').addEventListener('click', async () => {
+      const err = document.getElementById('assignError'); const ok = document.getElementById('assignOk');
+      err.textContent = ''; ok.textContent = '';
+      const userId = Number(document.getElementById('studentSelect').value);
+      const title = document.getElementById('feeTitle').value.trim();
+      const totalAmount = Number(document.getElementById('feeTotal').value);
+      const dueDate = document.getElementById('feeDue').value;
+      if (!userId) { err.textContent = 'Select a student.'; return; }
+      if (!title) { err.textContent = 'Title is required.'; return; }
+      if (!Number.isFinite(totalAmount) || totalAmount <= 0) { err.textContent = 'Enter a valid total amount.'; return; }
+      try {
+        await Kahe.api('/api/admin/fees/assignments', { method:'POST', body: JSON.stringify({ userId, title, totalAmount, dueDate: dueDate || undefined }) });
+        ok.textContent = 'Fee assigned.';
+        document.getElementById('feeTitle').value=''; document.getElementById('feeTotal').value=''; document.getElementById('feeDue').value='';
+        loadAssignments();
+      } catch (e) { err.textContent = e.message; }
+    });
+    document.getElementById('refreshBtn').addEventListener('click', loadAssignments);
+
+    loadStudents().catch(e => { document.getElementById('studentSelect').innerHTML = `<option>${esc(e.message)}</option>`; });
+    loadAssignments();
+  </script>
+</body>
+</html>

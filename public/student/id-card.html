@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Digital ID - KAMPUS</title>
+<script src="/shared/theme.js"></script>
+<link rel="stylesheet" href="/shared/style.css">
+</head>
+<body>
+  <div class="topbar">
+    <a href="/student/index.html">&larr; Profile</a>
+    <span>Digital ID</span>
+  </div>
+  <div class="container">
+    <h1>Digital student ID</h1>
+    <p class="muted">Show this QR code to campus staff for identity verification, gate entry/exit, or attendance.</p>
+
+    <div class="card qr-box">
+      <div class="avatar large" id="idAvatar" style="margin-bottom:10px;">S</div>
+      <h2 id="idName" style="margin-bottom:4px;">Loading...</h2>
+      <p class="muted" id="idMeta"></p>
+      <div class="pickup-code-frame" style="margin-top:14px;">
+        <img id="idQr" alt="Student ID QR code" style="display:none; max-width:260px;">
+      </div>
+      <p class="muted" id="idTokenMeta" style="margin-top:10px;"></p>
+      <p class="muted" style="margin-top:8px;">This QR contains a secure signed token (not your personal details). Staff scans it to verify your active ID.</p>
+      <div id="idError" class="error"></div>
+      <div class="action-row" style="justify-content:center;">
+        <button class="btn secondary" id="regenBtn" type="button">Regenerate QR</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>How it's used</h2>
+      <p class="muted" style="margin:0;">Gate staff can scan this code to record entry/exit. Faculty/staff can also use it for attendance. If your code is lost or shared, regenerate it to invalidate the old one.</p>
+    </div>
+  </div>
+
+  <script src="/shared/auth.js"></script>
+  <script src="/shared/nav.js"></script>
+  <script>
+    Kahe.requireLogin();
+    function esc(v){ return String(v ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c])); }
+
+    async function loadCard() {
+      const err = document.getElementById('idError'); err.textContent = '';
+      try {
+        const data = await Kahe.api('/api/student/id-card');
+        const c = data.card || {};
+        document.getElementById('idAvatar').textContent = (c.name || 'S').trim().charAt(0).toUpperCase() || 'S';
+        document.getElementById('idName').textContent = c.name || 'Student';
+        const bits = [c.email, c.studentId ? `ID: ${c.studentId}` : null, c.role].filter(Boolean);
+        document.getElementById('idMeta').textContent = bits.join(' · ');
+        const img = document.getElementById('idQr');
+        img.src = data.qrDataUrl;
+        img.style.display = 'block';
+        document.getElementById('idTokenMeta').textContent = data.token ? `Token active · Issued ${new Date(String(data.token.issuedAt).replace(' ','T')).toLocaleString('en-IN', {dateStyle:'medium', timeStyle:'short'})}` : '';
+      } catch (e) { err.textContent = e.message; }
+    }
+
+    document.getElementById('regenBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('regenBtn');
+      btn.disabled = true; btn.textContent = 'Regenerating...';
+      try {
+        await Kahe.api('/api/student/id-card/regenerate', { method: 'POST' });
+        await loadCard();
+      } catch (e) { document.getElementById('idError').textContent = e.message; }
+      finally { btn.disabled = false; btn.textContent = 'Regenerate QR'; }
+    });
+
+    loadCard();
+  </script>
+</body>
+</html>

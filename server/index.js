@@ -35,6 +35,9 @@ const canteenRoutes = require('./routes/canteen');
 const announcementRoutes = require('./routes/announcements');
 const busRoutes = require('./routes/bus');
 const studentRoutes = require('./routes/student');
+const featureRoutes = require('./routes/features');
+const settingsRoutes = require('./routes/settings');
+const messageRoutes = require('./routes/messages');
 
 const app = express();
 
@@ -42,7 +45,15 @@ const app = express();
 app.use(cors({ origin: process.env.CORS_ORIGIN && process.env.CORS_ORIGIN !== 'false'
   ? process.env.CORS_ORIGIN
   : false }));
-app.use(express.json({ limit: '32kb' }));
+app.use(express.json({
+  limit: '32kb',
+  verify: (req, res, buf) => {
+    // Preserve raw body for Razorpay webhook signature verification.
+    if (req.originalUrl && req.originalUrl.startsWith('/api/fees/razorpay/webhook')) {
+      req.rawBody = buf.toString('utf8');
+    }
+  }
+}));
 
 // API routes - one module per feature, all sharing the same auth
 app.use('/api/auth', authRoutes);
@@ -50,6 +61,9 @@ app.use('/api/canteen', canteenRoutes);
 app.use('/api/announcements', announcementRoutes);
 app.use('/api/bus', busRoutes);
 app.use('/api/student', studentRoutes);
+app.use('/api', featureRoutes);
+app.use('/api', settingsRoutes);
+app.use('/api', messageRoutes);
 
 // Basic health check
 app.get('/api/health', (req, res) => res.json({ ok: true }));

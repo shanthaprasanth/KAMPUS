@@ -16,8 +16,44 @@
     <header class="app-header">
       <p class="eyebrow">PREFERENCES</p>
       <h1>Settings</h1>
-      <p class="muted">Customize how KAMPUS looks and feels on this device.</p>
+      <p class="muted">Manage your account, preferences, and campus configuration in one place.</p>
     </header>
+
+    <div class="card">
+      <h2>Account</h2>
+      <p class="muted" id="accountRole">Loading...</p>
+      <div id="profileForm">
+        <label class="field-label" for="setName">Name</label>
+        <input id="setName" maxlength="80">
+        <label class="field-label" for="setEmail">Email</label>
+        <input id="setEmail" disabled>
+        <div id="studentFields" style="display:none;">
+          <label class="field-label" for="setStudentId">Student ID</label>
+          <input id="setStudentId" maxlength="40">
+          <label class="field-label" for="setYear">Year / Class</label>
+          <input id="setYear" maxlength="30" placeholder="e.g. 2nd Year">
+        </div>
+        <div id="staffFields" style="display:none;">
+          <label class="field-label" for="setDepartment">Department</label>
+          <input id="setDepartment" maxlength="80" placeholder="e.g. Computer Science">
+        </div>
+        <label class="field-label" for="setPhone">Phone</label>
+        <input id="setPhone" maxlength="20" placeholder="Phone number">
+        <div id="profileMsg" class="muted"></div>
+        <button class="btn" id="saveProfileBtn" type="button">Save profile</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Security</h2>
+      <p class="muted" style="margin-top:-2px;">Change your password. You may need to sign in again on other devices.</p>
+      <label class="field-label" for="currentPassword">Current password</label>
+      <input id="currentPassword" type="password" autocomplete="current-password">
+      <label class="field-label" for="newPassword">New password</label>
+      <input id="newPassword" type="password" autocomplete="new-password" placeholder="At least 8 characters">
+      <div id="passwordMsg" class="muted"></div>
+      <button class="btn secondary" id="changePasswordBtn" type="button">Change password</button>
+    </div>
 
     <div class="card">
       <h2>Appearance</h2>
@@ -48,7 +84,6 @@
             <span class="switch-slider" aria-hidden="true"></span>
           </label>
         </div>
-
         <div class="setting-row">
           <div class="setting-text">
             <label class="setting-label" for="blurToggle">Background Blur</label>
@@ -59,7 +94,6 @@
             <span class="switch-slider" aria-hidden="true"></span>
           </label>
         </div>
-
         <div class="setting-row stack" id="blurStrengthRow">
           <div class="setting-text">
             <label class="setting-label" for="blurStrength">Blur intensity</label>
@@ -70,7 +104,6 @@
             <span class="range-value" id="blurStrengthValue">22px</span>
           </div>
         </div>
-
         <div class="setting-row stack" id="glassTintRow">
           <div class="setting-text">
             <label class="setting-label" for="glassTint">Glass opacity</label>
@@ -83,6 +116,79 @@
         </div>
       </div>
       <div class="settings-note" id="settingsNote">Changes apply instantly and are saved on this device.</div>
+    </div>
+
+    <div class="card" id="notificationPrefsCard">
+      <h2>Notification preferences</h2>
+      <p class="muted" style="margin-top:-2px;">Control which in-app notifications you want to receive.</p>
+      <label style="display:flex;gap:10px;align-items:center;margin:8px 0;"><input type="checkbox" id="prefMessageAlerts" style="width:auto;min-height:auto;margin:0;"> Message alerts</label>
+      <label style="display:flex;gap:10px;align-items:center;margin:8px 0;"><input type="checkbox" id="prefFeeReminders" style="width:auto;min-height:auto;margin:0;"> Fee/payment alerts</label>
+      <label style="display:flex;gap:10px;align-items:center;margin:8px 0;"><input type="checkbox" id="prefAnnouncementAlerts" style="width:auto;min-height:auto;margin:0;"> Announcement alerts</label>
+      <div id="prefsMsg" class="muted"></div>
+      <button class="btn secondary" id="savePrefsBtn" type="button">Save preferences</button>
+    </div>
+
+    <div class="card" id="adminSettingsCard" style="display:none;">
+      <h2>Admin settings</h2>
+      <p class="muted">Institution and system configuration. Only admins can change these.</p>
+
+      <details style="margin-top:10px;">
+        <summary class="text-link" style="cursor:pointer; font-weight:700;">Institution</summary>
+        <div style="margin-top:10px;">
+          <label class="field-label" for="instName">Institution name</label><input id="instName">
+          <label class="field-label" for="instCode">Institution code</label><input id="instCode">
+          <label class="field-label" for="instYear">Academic year</label><input id="instYear" placeholder="e.g. 2025-2026">
+          <label class="field-label" for="instTimezone">Timezone</label><input id="instTimezone" placeholder="Asia/Kolkata">
+          <label class="field-label" for="instEmail">Contact email</label><input id="instEmail">
+          <label class="field-label" for="instPhone">Contact phone</label><input id="instPhone">
+          <button class="btn secondary" id="saveInstitutionBtn" type="button" style="margin-top:8px;">Save institution settings</button>
+        </div>
+      </details>
+
+      <details style="margin-top:10px;">
+        <summary class="text-link" style="cursor:pointer; font-weight:700;">Attendance rules</summary>
+        <div style="margin-top:10px;">
+          <label class="field-label" for="gateCutoff">Gate cutoff time</label><input id="gateCutoff" placeholder="09:30">
+          <label class="field-label" for="firstPeriodCutoff">First period cutoff time</label><input id="firstPeriodCutoff" placeholder="09:45">
+          <label style="display:flex;gap:10px;align-items:center;margin:8px 0;"><input type="checkbox" id="absentNotif" style="width:auto;min-height:auto;margin:0;"> Enable absence notifications</label>
+          <button class="btn secondary" id="saveAttendanceBtn" type="button">Save attendance settings</button>
+        </div>
+      </details>
+
+      <details style="margin-top:10px;">
+        <summary class="text-link" style="cursor:pointer; font-weight:700;">Fees & payments</summary>
+        <div style="margin-top:10px;">
+          <label style="display:flex;gap:10px;align-items:center;margin:8px 0;"><input type="checkbox" id="allowPartialPayments" style="width:auto;min-height:auto;margin:0;"> Allow partial payments</label>
+          <label class="field-label" for="minPaymentAmount">Minimum payment amount</label><input id="minPaymentAmount" type="number" min="1" step="1">
+          <label class="field-label" for="receiptPrefix">Receipt prefix</label><input id="receiptPrefix" placeholder="KMP">
+          <p class="muted" id="paymentConfigStatus"></p>
+          <button class="btn secondary" id="saveFeesBtn" type="button">Save fee settings</button>
+        </div>
+      </details>
+
+      <details style="margin-top:10px;">
+        <summary class="text-link" style="cursor:pointer; font-weight:700;">Messaging policy</summary>
+        <div style="margin-top:10px;">
+          <label style="display:flex;gap:10px;align-items:center;margin:8px 0;"><input type="checkbox" id="msgStudentStaff" style="width:auto;min-height:auto;margin:0;"> Student ↔ Staff</label>
+          <label style="display:flex;gap:10px;align-items:center;margin:8px 0;"><input type="checkbox" id="msgStudentAdmin" style="width:auto;min-height:auto;margin:0;"> Student ↔ Admin</label>
+          <label style="display:flex;gap:10px;align-items:center;margin:8px 0;"><input type="checkbox" id="msgParentStaff" style="width:auto;min-height:auto;margin:0;"> Parent ↔ Staff</label>
+          <label style="display:flex;gap:10px;align-items:center;margin:8px 0;"><input type="checkbox" id="msgParentAdmin" style="width:auto;min-height:auto;margin:0;"> Parent ↔ Admin</label>
+          <label style="display:flex;gap:10px;align-items:center;margin:8px 0;"><input type="checkbox" id="msgStaffAdmin" style="width:auto;min-height:auto;margin:0;"> Staff ↔ Admin</label>
+          <label style="display:flex;gap:10px;align-items:center;margin:8px 0;"><input type="checkbox" id="msgStudentStudent" style="width:auto;min-height:auto;margin:0;"> Student ↔ Student (off by default)</label>
+          <label class="field-label" for="editWindowMinutes">Message edit window (minutes)</label><input id="editWindowMinutes" type="number" min="0" max="120">
+          <button class="btn secondary" id="saveMessagingBtn" type="button">Save messaging settings</button>
+        </div>
+      </details>
+
+      <div id="adminSettingsMsg" class="muted" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="card" id="auditCard" style="display:none;">
+      <div class="section-heading">
+        <h2 style="margin:0;">Audit logs</h2>
+        <button class="btn secondary" id="refreshAuditBtn" type="button">Refresh</button>
+      </div>
+      <div id="auditList" class="muted">Loading...</div>
     </div>
 
     <div class="card">
@@ -103,6 +209,7 @@
   <script src="/shared/nav.js"></script>
   <script>
     Kahe.requireLogin();
+    const esc = (v) => String(v ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 
     const glassToggle = document.getElementById('glassToggle');
     const blurToggle = document.getElementById('blurToggle');
@@ -127,56 +234,165 @@
       glassTintValue.textContent = prefs.glassTint + '%';
       glassTint.disabled = !prefs.glass;
       glassTintRow.classList.toggle('is-disabled', !prefs.glass);
-
       const isDark = prefs.theme === 'dark';
       themeLight.classList.toggle('active', !isDark);
       themeDark.classList.toggle('active', isDark);
       themeLight.setAttribute('aria-pressed', String(!isDark));
       themeDark.setAttribute('aria-pressed', String(isDark));
     }
-
-    function current() {
-      return window.KampusTheme ? window.KampusTheme.get() : { theme: 'light', glass: true, blur: true, blurStrength: 22, glassTint: 72 };
-    }
-
-    function update(partial) {
-      const next = window.KampusTheme.set(partial);
-      syncUI(next);
-    }
-
+    function current() { return window.KampusTheme ? window.KampusTheme.get() : { theme: 'light', glass: true, blur: true, blurStrength: 22, glassTint: 72 }; }
+    function update(partial) { syncUI(window.KampusTheme.set(partial)); }
     themeLight.addEventListener('click', () => update({ theme: 'light' }));
     themeDark.addEventListener('click', () => update({ theme: 'dark' }));
-
-    glassToggle.addEventListener('change', () => {
-      const glass = glassToggle.checked;
-      // When turning glass off, keep blur pref but it won't apply visually; keep UI coherent.
-      update({ glass });
-    });
-
+    glassToggle.addEventListener('change', () => update({ glass: glassToggle.checked }));
     blurToggle.addEventListener('change', () => update({ blur: blurToggle.checked }));
-
-    blurStrength.addEventListener('input', () => {
-      blurStrengthValue.textContent = blurStrength.value + 'px';
-      update({ blurStrength: Number(blurStrength.value) });
-    });
-
-    glassTint.addEventListener('input', () => {
-      glassTintValue.textContent = glassTint.value + '%';
-      update({ glassTint: Number(glassTint.value) });
-    });
-
-    document.getElementById('resetAppearance').addEventListener('click', () => {
-      const next = window.KampusTheme.reset();
-      syncUI(next);
-    });
-
-    // Keep UI in sync if changed elsewhere (another tab)
-    window.addEventListener('storage', (e) => {
-      if (e.key === 'kampus_appearance') syncUI(current());
-    });
+    blurStrength.addEventListener('input', () => { blurStrengthValue.textContent = blurStrength.value + 'px'; update({ blurStrength: Number(blurStrength.value) }); });
+    glassTint.addEventListener('input', () => { glassTintValue.textContent = glassTint.value + '%'; update({ glassTint: Number(glassTint.value) }); });
+    document.getElementById('resetAppearance').addEventListener('click', () => syncUI(window.KampusTheme.reset()));
+    window.addEventListener('storage', (e) => { if (e.key === 'kampus_appearance') syncUI(current()); });
     window.addEventListener('kampus:appearance', (e) => syncUI(e.detail));
-
     syncUI(current());
+
+    function getUserPrefs() {
+      try { return JSON.parse(localStorage.getItem('kampus_user_prefs') || '{}'); } catch { return {}; }
+    }
+    function saveUserPrefs(p) { localStorage.setItem('kampus_user_prefs', JSON.stringify(p)); }
+
+    async function loadSettings() {
+      try {
+        const data = await Kahe.api('/api/settings');
+        const p = data.profile || {};
+        const role = data.role;
+        document.getElementById('accountRole').textContent = `Signed in as ${p.name || ''} (${role})`;
+        document.getElementById('setName').value = p.name || '';
+        document.getElementById('setEmail').value = p.email || '';
+        document.getElementById('setPhone').value = p.phone || '';
+        document.getElementById('setStudentId').value = p.student_id || '';
+        document.getElementById('setYear').value = p.year || '';
+        document.getElementById('setDepartment').value = p.department || '';
+        document.getElementById('studentFields').style.display = role === 'student' ? 'block' : 'none';
+        document.getElementById('staffFields').style.display = (role === 'staff' || role === 'admin') ? 'block' : 'none';
+
+        const prefs = { messageAlerts: true, feeReminders: true, announcementAlerts: true, ...getUserPrefs() };
+        document.getElementById('prefMessageAlerts').checked = prefs.messageAlerts !== false;
+        document.getElementById('prefFeeReminders').checked = prefs.feeReminders !== false;
+        document.getElementById('prefAnnouncementAlerts').checked = prefs.announcementAlerts !== false;
+
+        if (role === 'admin') {
+          document.getElementById('adminSettingsCard').style.display = 'block';
+          document.getElementById('auditCard').style.display = 'block';
+          const s = data.settings || {};
+          document.getElementById('instName').value = s.institution?.name || '';
+          document.getElementById('instCode').value = s.institution?.code || '';
+          document.getElementById('instYear').value = s.institution?.academicYear || '';
+          document.getElementById('instTimezone').value = s.institution?.timezone || 'Asia/Kolkata';
+          document.getElementById('instEmail').value = s.institution?.contactEmail || '';
+          document.getElementById('instPhone').value = s.institution?.contactPhone || '';
+          document.getElementById('gateCutoff').value = s.attendance?.gateCutoffTime || '';
+          document.getElementById('firstPeriodCutoff').value = s.attendance?.firstPeriodCutoffTime || '';
+          document.getElementById('absentNotif').checked = !!s.attendance?.absentNotificationEnabled;
+          document.getElementById('allowPartialPayments').checked = !!s.fees?.allowPartialPayments;
+          document.getElementById('minPaymentAmount').value = s.fees?.minimumPaymentAmount ?? 1;
+          document.getElementById('receiptPrefix').value = s.fees?.receiptPrefix || 'KMP';
+          document.getElementById('msgStudentStaff').checked = !!s.messaging?.studentToStaff;
+          document.getElementById('msgStudentAdmin').checked = !!s.messaging?.studentToAdmin;
+          document.getElementById('msgParentStaff').checked = !!s.messaging?.parentToStaff;
+          document.getElementById('msgParentAdmin').checked = !!s.messaging?.parentToAdmin;
+          document.getElementById('msgStaffAdmin').checked = !!s.messaging?.staffToAdmin;
+          document.getElementById('msgStudentStudent').checked = !!s.messaging?.studentToStudent;
+          document.getElementById('editWindowMinutes').value = s.messaging?.editWindowMinutes ?? 10;
+          const pmt = s.payments || {};
+          document.getElementById('paymentConfigStatus').textContent = `Razorpay keys: ${pmt.razorpayKeyConfigured ? 'configured' : 'not configured'}. Webhook secret: ${pmt.razorpayWebhookConfigured ? 'configured' : 'not configured'}. Mock payments: ${pmt.mockPaymentsEnabled ? 'enabled (dev)' : 'disabled'}.`;
+          loadAuditLogs();
+        }
+      } catch (e) {
+        document.getElementById('accountRole').innerHTML = `<span class="error">${esc(e.message)}</span>`;
+      }
+    }
+
+    async function saveProfile() {
+      const msg = document.getElementById('profileMsg'); msg.textContent = 'Saving...'; msg.className = 'muted';
+      try {
+        const body = {
+          name: document.getElementById('setName').value.trim(),
+          phone: document.getElementById('setPhone').value.trim(),
+          studentId: document.getElementById('setStudentId').value.trim(),
+          year: document.getElementById('setYear').value.trim(),
+          department: document.getElementById('setDepartment').value.trim()
+        };
+        const data = await Kahe.api('/api/settings/profile', { method:'PATCH', body: JSON.stringify(body) });
+        msg.textContent = 'Profile saved.'; msg.className = 'success';
+        if (data.profile) {
+          const u = Kahe.getUser() || {};
+          Kahe.setUser({ ...u, name: data.profile.name, studentId: data.profile.student_id || null, role: data.profile.role, email: data.profile.email });
+        }
+      } catch (e) { msg.textContent = e.message; msg.className = 'error'; }
+    }
+
+    async function changePassword() {
+      const msg = document.getElementById('passwordMsg'); msg.textContent = ''; msg.className = 'muted';
+      try {
+        await Kahe.api('/api/settings/password', { method:'POST', body: JSON.stringify({ currentPassword: document.getElementById('currentPassword').value, newPassword: document.getElementById('newPassword').value }) });
+        msg.textContent = 'Password changed. Please sign in again on other devices.'; msg.className = 'success';
+        document.getElementById('currentPassword').value = ''; document.getElementById('newPassword').value = '';
+      } catch (e) { msg.textContent = e.message; msg.className = 'error'; }
+    }
+
+    async function saveAdminSection(section, body) {
+      const msg = document.getElementById('adminSettingsMsg'); msg.textContent = 'Saving...'; msg.className = 'muted';
+      try {
+        await Kahe.api(`/api/settings/admin/${section}`, { method:'PUT', body: JSON.stringify(body) });
+        msg.textContent = `Saved ${section} settings.`; msg.className = 'success';
+      } catch (e) { msg.textContent = e.message; msg.className = 'error'; }
+    }
+
+    async function loadAuditLogs() {
+      const el = document.getElementById('auditList');
+      try {
+        const data = await Kahe.api('/api/admin/audit-logs?limit=50');
+        const logs = data.logs || [];
+        if (!logs.length) { el.innerHTML = '<p class="muted">No audit logs yet.</p>'; return; }
+        el.innerHTML = logs.map(l => `
+          <div class="stat-row" style="align-items:flex-start;">
+            <div>
+              <div style="font-weight:700; color:var(--ink);">${esc(l.action)}</div>
+              <div class="muted">${esc(l.actor_name || 'System')} · ${esc(l.entity_type)} ${esc(l.entity_id || '')}</div>
+            </div>
+            <span class="muted" style="font-size:0.76rem; white-space:nowrap;">${esc(String(l.created_at || '').replace('T',' ').replace('Z',''))}</span>
+          </div>`).join('');
+      } catch (e) { el.innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+    }
+
+    document.getElementById('saveProfileBtn').addEventListener('click', saveProfile);
+    document.getElementById('changePasswordBtn').addEventListener('click', changePassword);
+    document.getElementById('savePrefsBtn').addEventListener('click', () => {
+      saveUserPrefs({
+        messageAlerts: document.getElementById('prefMessageAlerts').checked,
+        feeReminders: document.getElementById('prefFeeReminders').checked,
+        announcementAlerts: document.getElementById('prefAnnouncementAlerts').checked,
+      });
+      document.getElementById('prefsMsg').innerHTML = '<span class="success">Preferences saved on this device.</span>';
+    });
+
+    document.getElementById('saveInstitutionBtn')?.addEventListener('click', () => saveAdminSection('institution', {
+      name: document.getElementById('instName').value, code: document.getElementById('instCode').value, academicYear: document.getElementById('instYear').value,
+      timezone: document.getElementById('instTimezone').value, contactEmail: document.getElementById('instEmail').value, contactPhone: document.getElementById('instPhone').value
+    }));
+    document.getElementById('saveAttendanceBtn')?.addEventListener('click', () => saveAdminSection('attendance', {
+      gateCutoffTime: document.getElementById('gateCutoff').value, firstPeriodCutoffTime: document.getElementById('firstPeriodCutoff').value, absentNotificationEnabled: document.getElementById('absentNotif').checked
+    }));
+    document.getElementById('saveFeesBtn')?.addEventListener('click', () => saveAdminSection('fees', {
+      allowPartialPayments: document.getElementById('allowPartialPayments').checked, minimumPaymentAmount: Number(document.getElementById('minPaymentAmount').value || 1), receiptPrefix: document.getElementById('receiptPrefix').value
+    }));
+    document.getElementById('saveMessagingBtn')?.addEventListener('click', () => saveAdminSection('messaging', {
+      studentToStaff: document.getElementById('msgStudentStaff').checked, studentToAdmin: document.getElementById('msgStudentAdmin').checked,
+      parentToStaff: document.getElementById('msgParentStaff').checked, parentToAdmin: document.getElementById('msgParentAdmin').checked,
+      staffToAdmin: document.getElementById('msgStaffAdmin').checked, studentToStudent: document.getElementById('msgStudentStudent').checked,
+      editWindowMinutes: Number(document.getElementById('editWindowMinutes').value || 10)
+    }));
+    document.getElementById('refreshAuditBtn')?.addEventListener('click', loadAuditLogs);
+
+    loadSettings();
   </script>
 </body>
 </html>

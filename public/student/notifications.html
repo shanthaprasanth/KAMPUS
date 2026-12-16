@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notifications - KAMPUS</title>
+<script src="/shared/theme.js"></script>
+<link rel="stylesheet" href="/shared/style.css">
+</head>
+<body>
+  <div class="topbar">
+    <a href="/student/index.html">&larr; Profile</a>
+    <span>Notifications</span>
+  </div>
+  <div class="container">
+    <div class="section-heading">
+      <div>
+        <h1>Notifications</h1>
+        <p class="muted">Updates about fees, attendance, and campus activity.</p>
+      </div>
+      <button class="btn secondary" id="markReadBtn" type="button">Mark all read</button>
+    </div>
+    <div id="list">Loading...</div>
+  </div>
+
+  <script src="/shared/auth.js"></script>
+  <script src="/shared/nav.js"></script>
+  <script>
+    Kahe.requireLogin();
+    function esc(v){ return String(v ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c])); }
+    function fmt(v){ if(!v) return ''; const d=new Date(String(v).replace(' ','T')); return Number.isFinite(d.getTime())?d.toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):v; }
+    async function load(){
+      const el=document.getElementById('list');
+      try{
+        const {items}=await Kahe.api('/api/student/notifications');
+        if(!items.length){ el.innerHTML='<div class="card"><p class="muted">No notifications yet.</p></div>'; return; }
+        el.innerHTML = items.map(n=>`
+          <div class="card" style="${n.is_read? '':'border-left:4px solid #14a39a;'}">
+            <div class="section-heading">
+              <div>
+                <h2 style="margin-bottom:4px;">${esc(n.title)}</h2>
+                <p class="muted" style="margin:0;">${esc(n.body)}</p>
+              </div>
+              <span class="muted" style="white-space:nowrap;font-size:0.78rem;">${fmt(n.created_at)}</span>
+            </div>
+          </div>`).join('');
+      }catch(e){ el.innerHTML=`<div class="card"><span class="error">${esc(e.message)}</span></div>`; }
+    }
+    document.getElementById('markReadBtn').addEventListener('click', async ()=>{ try{ await Kahe.api('/api/student/notifications/read-all',{method:'POST'}); load(); }catch(e){ alert(e.message);} });
+    load();
+  </script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Attendance - KAMPUS</title>
+<script src="/shared/theme.js"></script>
+<link rel="stylesheet" href="/shared/style.css">
+</head>
+<body>
+  <div class="topbar">
+    <a href="/student/index.html">&larr; Profile</a>
+    <span>Attendance</span>
+  </div>
+  <div class="container">
+    <h1>Attendance</h1>
+    <p class="muted">Your attendance overview, gate entry/exit history, and classroom records.</p>
+
+    <div class="card">
+      <h2>Overview</h2>
+      <div id="overview">Loading...</div>
+    </div>
+
+    <div class="card">
+      <div class="section-heading">
+        <h2 style="margin:0;">Gate entry / exit</h2>
+        <span class="muted" id="gateCount"></span>
+      </div>
+      <div id="gateList" class="muted">Loading...</div>
+    </div>
+
+    <div class="card">
+      <div class="section-heading">
+        <h2 style="margin:0;">Classroom attendance</h2>
+        <span class="muted" id="classCount"></span>
+      </div>
+      <div id="classList" class="muted">Loading...</div>
+    </div>
+  </div>
+
+  <script src="/shared/auth.js"></script>
+  <script src="/shared/nav.js"></script>
+  <script>
+    Kahe.requireLogin();
+    function esc(v){ return String(v ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c])); }
+    function fmt(v){ if(!v) return '-'; const d=new Date(String(v).replace(' ','T')); return Number.isFinite(d.getTime())?d.toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):v; }
+    function badge(status){ const s=String(status||'').toLowerCase(); const cls = s==='present'?'picked_up':(s==='late'?'pending':'expired'); return `<span class="badge ${cls}">${esc(status)}</span>`; }
+
+    async function load(){
+      try{
+        const data = await Kahe.api('/api/student/attendance');
+        const o = data.overview || {};
+        const pct = Number(o.attendancePct || 0);
+        document.getElementById('overview').innerHTML = `
+          <div class="stat-row"><div><div class="stat-label">Attendance percentage</div><div class="progress"><span style="width:${Math.max(0,Math.min(100,pct))}%"></span></div></div><span class="stat-value">${esc(pct)}%</span></div>
+          <div class="stat-row"><span class="stat-label">Classroom records</span><span class="stat-value">${esc(o.classroomPresent||0)}/${esc(o.classroomRecords||0)}</span></div>
+          <div class="stat-row"><span class="stat-label">Gate records</span><span class="stat-value">${esc(o.gateRecords||0)}</span></div>`;
+
+        const gate = data.gate || [];
+        document.getElementById('gateCount').textContent = `${gate.length} records`;
+        document.getElementById('gateList').innerHTML = gate.length ? gate.map(l=>`
+          <div class="stat-row">
+            <div>
+              <div style="font-weight:700;color:var(--ink);">${l.direction === 'in' ? 'Entry' : l.direction === 'out' ? 'Exit' : 'Gate' } ${l.location ? '· '+esc(l.location):''}</div>
+              <div class="muted">${fmt(l.recorded_at)} · ${esc(l.source || 'manual')}</div>
+            </div>
+            ${badge(l.status || 'present')}
+          </div>`).join('') : '<p class="muted">No gate records yet.</p>';
+
+        const cls = data.classroom || [];
+        document.getElementById('classCount').textContent = `${cls.length} records`;
+        document.getElementById('classList').innerHTML = cls.length ? cls.map(l=>`
+          <div class="stat-row">
+            <div>
+              <div style="font-weight:700;color:var(--ink);">${esc(l.location || 'Classroom')}</div>
+              <div class="muted">${fmt(l.recorded_at)} · ${esc(l.source || 'manual')}${l.note ? ' · '+esc(l.note):''}</div>
+            </div>
+            ${badge(l.status || 'present')}
+          </div>`).join('') : '<p class="muted">No classroom attendance records yet.</p>';
+      } catch(e){
+        document.getElementById('overview').innerHTML = `<span class="error">${esc(e.message)}</span>`;
+      }
+    }
+    load();
+  </script>
+</body>
+</html>

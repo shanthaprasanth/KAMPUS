@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Children - KAMPUS</title>
+<script src="/shared/theme.js"></script>
+<link rel="stylesheet" href="/shared/style.css">
+</head>
+<body>
+  <div class="topbar">
+    <a class="brand" href="/index.html">KAMPUS</a>
+    <span class="nav">My Children</span>
+  </div>
+  <div class="container">
+    <header class="app-header">
+      <p class="eyebrow">PARENT PORTAL</p>
+      <h1>My children</h1>
+      <p class="muted">Attendance notifications and records for your linked children.</p>
+    </header>
+
+    <div class="card">
+      <h2>Linked children</h2>
+      <p class="muted" id="linkInfo">Loading...</p>
+      <div id="childrenList" class="muted">Loading...</div>
+      <p class="muted" style="margin-top:8px;font-size:0.8rem;">Links are created by college administration. Parents can only view their own linked children.</p>
+    </div>
+
+    <div class="card">
+      <h2>Quick actions</h2>
+      <div class="action-row" id="quickActions">
+        <p class="muted">Load children to see actions.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Unread notifications</h2>
+      <div class="stat-row" id="unreadRow">
+        <span class="stat-label">Unread attendance alerts</span>
+        <span class="stat-value" id="unreadCount">-</span>
+      </div>
+      <p class="muted" style="font-size:0.82rem;">Open Notifications to view your full history and mark alerts as read.</p>
+    </div>
+
+    <div class="action-row" style="margin-top:10px;">
+      <a class="btn secondary" href="/parent/notifications.html">View notifications</a>
+      <a class="btn secondary" href="/messages/index.html">Messages</a>
+    </div>
+  </div>
+
+  <script src="/shared/auth.js"></script>
+  <script src="/shared/nav.js"></script>
+  <script>
+    Kahe.requireLogin();
+    const esc = (v) => String(v ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+    const user = Kahe.getUser() || {};
+
+    async function load(){
+      try {
+        const data = await Kahe.api('/api/parent/students');
+        const students = data.students || [];
+        const info = document.getElementById('linkInfo');
+        const list = document.getElementById('childrenList');
+        const actions = document.getElementById('quickActions');
+        if (!students.length) {
+          info.textContent = 'No children linked to your account yet.';
+          list.innerHTML = '<p class="muted">No linked children.</p>';
+          actions.innerHTML = '<p class="muted">Ask college administration to link your parent account to your child(ren).</p>';
+          return;
+        }
+        info.textContent = `${students.length} child${students.length > 1 ? 'ren' : ''} linked to your account.`;
+        list.innerHTML = students.map(s => `
+          <div class="stat-row" style="align-items:flex-start;">
+            <div>
+              <div style="font-weight:700; color:var(--ink);">${esc(s.name)} ${esc(s.student_id ? '(ID: ' + s.student_id + ')' : '')}</div>
+              <div class="muted">${esc(s.email)}</div>
+            </div>
+            <a class="btn secondary" href="/parent/notifications.html" style="min-height:34px;padding:6px 12px;font-size:0.8rem;">Notifications</a>
+          </div>
+        `).join('');
+        actions.innerHTML = students.map(s => `
+          <a class="btn" href="/parent/notifications.html" style="min-height:auto;">
+            Notifications &middot; ${esc(s.name)}
+          </a>
+        `).join('');
+        try {
+          const { unreadCount } = await Kahe.api('/api/parent/notifications/unread-count');
+          document.getElementById('unreadCount').textContent = unreadCount;
+        } catch (e) { /* best effort */ }
+      } catch (e) {
+        document.getElementById('childrenList').innerHTML = `<span class="error">${esc(e.message)}</span>`;
+      }
+    }
+    load();
+  </script>
+</body>
+</html>

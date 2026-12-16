@@ -6,6 +6,27 @@
 <title>Digital ID - KAMPUS</title>
 <script src="/shared/theme.js"></script>
 <link rel="stylesheet" href="/shared/style.css">
+  <style>
+    .id-card-shell { max-width: 430px; margin: 0 auto; }
+    .id-card { text-align: center; padding: 22px 20px 18px; }
+    .id-card .pickup-code-frame { padding: 10px; border-radius: 16px; background: rgba(255,255,255,0.35); display: inline-block; }
+    .id-qr { display: block; width: 168px; max-width: 100%; height: auto; image-rendering: pixelated; }
+    .id-divider { height: 1px; background: rgba(93,93,93,0.12); margin: 14px 0 12px; }
+    .barcode-wrap { margin-top: 4px; padding: 10px 8px 6px; border-radius: 14px; background: rgba(255,255,255,0.45); }
+    .barcode-svg { width: 100%; max-width: 320px; height: 72px; display: block; margin: 0 auto; }
+    .barcode-value { margin-top: 6px; font-size: 0.8rem; letter-spacing: 0.18em; font-weight: 700; color: #4f5356; word-break: break-word; }
+    .id-meta-grid { margin-top: 14px; text-align: left; }
+    .id-note { margin-top: 10px; font-size: 0.76rem; color: var(--muted); line-height: 1.45; }
+    @media (max-width: 420px) {
+      .id-qr { width: 152px; }
+      .barcode-svg { height: 64px; }
+    }
+    @media print {
+      .topbar, .no-print { display: none !important; }
+      body { background: #fff !important; }
+      .id-card { box-shadow: none !important; }
+    }
+  </style>
 </head>
 <body>
   <div class="topbar">
@@ -13,27 +34,40 @@
     <span>Digital ID</span>
   </div>
   <div class="container">
-    <h1>Digital student ID</h1>
-    <p class="muted">Show this QR code to campus staff for identity verification, gate entry/exit, or attendance.</p>
+    <div class="id-card-shell">
+      <h1>Digital student ID</h1>
+      <p class="muted">Show this ID to campus staff for identity verification, gate entry/exit, or attendance.</p>
 
-    <div class="card qr-box">
-      <div class="avatar large" id="idAvatar" style="margin-bottom:10px;">S</div>
-      <h2 id="idName" style="margin-bottom:4px;">Loading...</h2>
-      <p class="muted" id="idMeta"></p>
-      <div class="pickup-code-frame" style="margin-top:14px;">
-        <img id="idQr" alt="Student ID QR code" style="display:none; max-width:260px;">
-      </div>
-      <p class="muted" id="idTokenMeta" style="margin-top:10px;"></p>
-      <p class="muted" style="margin-top:8px;">This QR contains a secure signed token (not your personal details). Staff scans it to verify your active ID.</p>
-      <div id="idError" class="error"></div>
-      <div class="action-row" style="justify-content:center;">
-        <button class="btn secondary" id="regenBtn" type="button">Regenerate QR</button>
-      </div>
-    </div>
+      <div class="card id-card" id="idCard">
+        <div class="avatar large" id="idAvatar" style="margin-bottom:10px;">S</div>
+        <h2 id="idName" style="margin-bottom:4px;">Loading...</h2>
+        <p class="muted" id="idMeta"></p>
 
-    <div class="card">
-      <h2>How it's used</h2>
-      <p class="muted" style="margin:0;">Gate staff can scan this code to record entry/exit. Faculty/staff can also use it for attendance. If your code is lost or shared, regenerate it to invalidate the old one.</p>
+        <div class="pickup-code-frame" style="margin-top:14px;">
+          <img id="idQr" class="id-qr" alt="Student ID QR code" style="display:none;">
+        </div>
+        <p class="muted" id="idTokenMeta" style="margin-top:8px; font-size:0.74rem;"></p>
+
+        <div class="id-divider"></div>
+
+        <div class="barcode-wrap" aria-label="Student barcode">
+          <svg id="barcodeSvg" class="barcode-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Student ID barcode"></svg>
+          <div class="barcode-value" id="barcodeValue"></div>
+        </div>
+
+        <div class="id-meta-grid verification-details">
+          <div class="detail-row"><span class="detail-label">Student ID</span><span class="detail-value" id="idStudentId">-</span></div>
+          <div class="detail-row"><span class="detail-label">Email</span><span class="detail-value" id="idEmail">-</span></div>
+        </div>
+
+        <p class="id-note">The QR code contains a secure signed token (not personal details). The barcode encodes your student ID for quick scanning.</p>
+        <div id="idError" class="error"></div>
+      </div>
+
+      <div class="card no-print">
+        <h2>How it's used</h2>
+        <p class="muted" style="margin:0;">Gate staff can scan the QR code to record entry/exit. Faculty/staff can also use it for attendance. The barcode can be scanned for quick student identification.</p>
+      </div>
     </div>
   </div>
 
@@ -43,6 +77,95 @@
     Kahe.requireLogin();
     function esc(v){ return String(v ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c])); }
 
+    // Minimal Code 128B barcode renderer (SVG). Encodes ASCII 32-127.
+    function renderCode128B(svgEl, text) {
+      const value = String(text || '').trim();
+      if (!value) { svgEl.replaceChildren(); return; }
+      // Code 128 patterns (values 0-106). Each is 6 widths summing to 11 modules (except stop 7 modules).
+      const PATTERNS = [
+        '212222','222122','222221','121223','121322','131222','122213','122312','132212','221213',
+        '221312','231212','112232','122132','122231','113222','123122','123221','223211','221132',
+        '221231','213212','223112','312131','311222','321122','321221','312212','322112','322211',
+        '212123','212321','232121','111323','131123','131321','112313','132113','132311','211313',
+        '231113','231311','112133','112331','132131','113123','113321','133121','313121','211331',
+        '231131','213113','213311','213131','311123','311321','331121','312113','312311','332111',
+        '314111','221411','431111','111224','111422','121124','121421','141122','141221','112214',
+        '112412','122114','122411','142112','142211','241211','221114','413111','241112','134111',
+        '111242','121142','121241','114212','124112','124211','411212','421112','421211','212141',
+        '214121','412121','111143','111341','131141','114113','114311','411113','411311','113141',
+        '114131','311141','411131','211412','211214','211232','2331112'
+      ];
+      const START_B = 104;
+      const STOP = 106;
+      function charCode(ch) {
+        const code = ch.charCodeAt(0);
+        if (code < 32 || code > 126) return null;
+        return code - 32; // Code 128B: space(32)->0 ... DEL(127) not used
+      }
+      const codes = [];
+      for (const ch of value) {
+        const c = charCode(ch);
+        if (c === null) {
+          // Fallback: replace unsupported char with '?'
+          codes.push('?' .charCodeAt(0) - 32);
+        } else {
+          codes.push(c);
+        }
+      }
+      let checksum = START_B;
+      codes.forEach((c, i) => { checksum += c * (i + 1); });
+      checksum = checksum % 103;
+      const sequence = [START_B, ...codes, checksum, STOP];
+
+      // Build modules (bar/space widths)
+      const modules = [];
+      sequence.forEach((code, idx) => {
+        const pattern = PATTERNS[code];
+        if (!pattern) return;
+        for (let i = 0; i < pattern.length; i++) {
+          const w = Number(pattern[i]);
+          modules.push({ isBar: i % 2 === 0, w });
+        }
+      });
+      const totalUnits = modules.reduce((s, m) => s + m.w, 0);
+      // Quiet zones: 10 units each side
+      const quiet = 10;
+      const vbWidth = totalUnits + quiet * 2;
+      const vbHeight = 80;
+      const barTop = 6;
+      const barHeight = 68;
+      let x = quiet;
+      const ns = 'http://www.w3.org/2000/svg';
+      svgEl.setAttribute('viewBox', `0 0 ${vbWidth} ${vbHeight}`);
+      svgEl.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+      svgEl.replaceChildren();
+      const bg = document.createElementNS(ns, 'rect');
+      bg.setAttribute('x', '0'); bg.setAttribute('y', '0');
+      bg.setAttribute('width', String(vbWidth)); bg.setAttribute('height', String(vbHeight));
+      bg.setAttribute('fill', 'transparent');
+      svgEl.appendChild(bg);
+      for (const m of modules) {
+        if (m.isBar) {
+          const rect = document.createElementNS(ns, 'rect');
+          rect.setAttribute('x', String(x));
+          rect.setAttribute('y', String(barTop));
+          rect.setAttribute('width', String(m.w));
+          rect.setAttribute('height', String(barHeight));
+          rect.setAttribute('fill', '#1f2f3a');
+          svgEl.appendChild(rect);
+        }
+        x += m.w;
+      }
+    }
+
+    function getBarcodeValue(card) {
+      const sid = String(card.studentId || '').trim();
+      if (sid) return sid;
+      // Stable fallback derived from account id (not random, not sensitive).
+      const num = Number(card.id || 0);
+      return `KMP-${String(num).padStart(6, '0')}`;
+    }
+
     async function loadCard() {
       const err = document.getElementById('idError'); err.textContent = '';
       try {
@@ -50,24 +173,25 @@
         const c = data.card || {};
         document.getElementById('idAvatar').textContent = (c.name || 'S').trim().charAt(0).toUpperCase() || 'S';
         document.getElementById('idName').textContent = c.name || 'Student';
-        const bits = [c.email, c.studentId ? `ID: ${c.studentId}` : null, c.role].filter(Boolean);
+        const bits = [c.role ? (c.role.charAt(0).toUpperCase() + c.role.slice(1)) : null].filter(Boolean);
         document.getElementById('idMeta').textContent = bits.join(' · ');
+
         const img = document.getElementById('idQr');
         img.src = data.qrDataUrl;
         img.style.display = 'block';
-        document.getElementById('idTokenMeta').textContent = data.token ? `Token active · Issued ${new Date(String(data.token.issuedAt).replace(' ','T')).toLocaleString('en-IN', {dateStyle:'medium', timeStyle:'short'})}` : '';
+
+        const issued = data.token && data.token.issuedAt
+          ? new Date(String(data.token.issuedAt).replace(' ','T')).toLocaleString('en-IN', {dateStyle:'medium', timeStyle:'short'})
+          : null;
+        document.getElementById('idTokenMeta').textContent = issued ? `QR active · Issued ${issued}` : 'QR active';
+
+        const barcodeValue = getBarcodeValue(c);
+        renderCode128B(document.getElementById('barcodeSvg'), barcodeValue);
+        document.getElementById('barcodeValue').textContent = barcodeValue;
+        document.getElementById('idStudentId').textContent = c.studentId || barcodeValue;
+        document.getElementById('idEmail').textContent = c.email || '-';
       } catch (e) { err.textContent = e.message; }
     }
-
-    document.getElementById('regenBtn').addEventListener('click', async () => {
-      const btn = document.getElementById('regenBtn');
-      btn.disabled = true; btn.textContent = 'Regenerating...';
-      try {
-        await Kahe.api('/api/student/id-card/regenerate', { method: 'POST' });
-        await loadCard();
-      } catch (e) { document.getElementById('idError').textContent = e.message; }
-      finally { btn.disabled = false; btn.textContent = 'Regenerate QR'; }
-    });
 
     loadCard();
   </script>

@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const QRCode = require('qrcode');
 const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
+const attendance = require('../lib/attendance');
 
 const router = express.Router();
 
@@ -162,6 +163,22 @@ function safeUserPublic(u) {
   return { id: u.id, name: u.name, email: u.email, role: u.role, studentId: u.student_id || null };
 }
 
+function computeFeeStatusForUser(userId) {
+  const row = db.prepare(
+    `SELECT
+       COALESCE(SUM(a.total_amount), 0) AS total,
+       COALESCE(SUM((SELECT COALESCE(SUM(p.amount), 0) FROM fee_payments p WHERE p.assignment_id = a.id AND p.status = 'paid')), 0) AS paid
+     FROM fee_assignments a WHERE a.user_id = ?`
+  ).get(userId);
+  const total = Number(row && row.total) || 0;
+  const paid = Number(row && row.paid) || 0;
+  const balance = Math.max(0, money(total - paid));
+  if (total <= 0) return { status: 'No dues', total, paid: money(paid), balance };
+  if (balance <= 0) return { status: 'Paid', total: money(total), paid: money(paid), balance: 0 };
+  if (paid > 0) return { status: 'Partial', total: money(total), paid: money(paid), balance };
+  return { status: 'Pending', total: money(total), paid: 0, balance: money(total) };
+}
+
 // -------------------- STUDENT PROFILE / STATUS --------------------
 router.get('/student/me', requireAuth, (req, res) => {
   const user = db.prepare('SELECT id, name, email, role, student_id, created_at FROM users WHERE id = ?').get(req.user.id);
@@ -169,6 +186,13 @@ router.get('/student/me', requireAuth, (req, res) => {
   const status = db.prepare('SELECT * FROM student_status WHERE user_id = ?').get(req.user.id) || {
     user_id: req.user.id, attendance_pct: 0, fee_status: 'Unknown', library_books_due: 0
   };
+  // Always derive fee status from actual fee assignments/payments (source of truth).
+  const fee = computeFeeStatusForUser(req.user.id);
+  status.fee_status = fee.status;
+  // Keep legacy table in sync so other legacy readers stay consistent.
+  db.prepare('INSERT INTO student_status (user_id, attendance_pct, fee_status, library_books_due) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET fee_status = excluded.fee_status')
+    .run(req.user.id, Number(status.attendance_pct) || 0, fee.status, Number(status.library_books_due) || 0);
+
   const parents = db.prepare(
     'SELECT id, name, relation, phone, email, is_primary, created_at FROM parent_contacts WHERE user_id = ? ORDER BY is_primary DESC, id DESC'
   ).all(req.user.id);
@@ -186,6 +210,7 @@ router.get('/student/me', requireAuth, (req, res) => {
       createdAt: user.created_at
     },
     status,
+    feeSummary: { totalAssigned: fee.total, totalPaid: fee.paid, outstandingBalance: fee.balance, status: fee.status },
     parents,
     unreadNotifications: unread,
     latestGate
@@ -252,16 +277,22 @@ router.get('/student/id-card', requireAuth, async (req, res, next) => {
     const user = db.prepare('SELECT id, name, email, role, student_id, created_at FROM users WHERE id = ?').get(req.user.id);
     if (!user) return res.status(404).json({ error: 'User not found' });
     const tok = getOrCreateIdentityToken(user.id);
-    const qrDataUrl = await QRCode.toDataURL(tok.token_value, { errorCorrectionLevel: 'M', margin: 1, width: 260 });
+    // Smaller on-card QR (still high error correction for reliable scanning).
+    const qrDataUrl = await QRCode.toDataURL(tok.token_value, { errorCorrectionLevel: 'M', margin: 1, width: 168 });
+    const card = {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      studentId: user.student_id || null,
+      createdAt: user.created_at
+    };
+    // Stable, non-sensitive barcode value (prefers real student ID).
+    const barcodeValue = card.studentId || `KMP-${String(user.id).padStart(6, '0')}`;
     res.json({
-      card: {
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        studentId: user.student_id || null,
-        createdAt: user.created_at
-      },
+      card,
       qrDataUrl,
+      barcode: { format: 'CODE128', value: barcodeValue },
       token: { jti: tok.token_jti, status: tok.status, issuedAt: tok.issued_at }
     });
   } catch (e) { next(e); }
@@ -392,10 +423,15 @@ router.post('/attendance/scan', requireAuth, requireRole('staff', 'admin'), (req
     'attendance');
 
   const log = db.prepare('SELECT * FROM attendance_logs WHERE id = ?').get(info.lastInsertRowid);
+  attendance.notifyLateAttendance(log);
+  attendance.processAbsenceNotifications();
   res.status(201).json({ ok: true, student: safeUserPublic(user), log });
 });
 
 router.get('/admin/attendance', requireAuth, requireRole('staff', 'admin'), (req, res) => {
+  // Absence alerts are only generated once the attendance period is finalized;
+  // staff reviewing the attendance list acts as that finalization point.
+  attendance.processAbsenceNotifications();
   const limit = Math.min(300, Math.max(1, Number(req.query.limit) || 100));
   const kind = String(req.query.kind || '').trim();
   let rows;
@@ -445,6 +481,8 @@ router.post('/admin/attendance/manual', requireAuth, requireRole('staff', 'admin
       .run(student.id, pct, 'Unknown');
   }
   const log = db.prepare('SELECT * FROM attendance_logs WHERE id = ?').get(info.lastInsertRowid);
+  attendance.notifyLateAttendance(log);
+  attendance.processAbsenceNotifications();
   res.status(201).json({ ok: true, log, student: safeUserPublic(student) });
 });
 

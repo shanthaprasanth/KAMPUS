@@ -197,10 +197,44 @@ CREATE TABLE IF NOT EXISTS notifications (
   body TEXT NOT NULL,
   kind TEXT NOT NULL DEFAULT 'info',
   is_read INTEGER NOT NULL DEFAULT 0,
+  related_type TEXT,     -- e.g. 'attendance'
+  related_id INTEGER,    -- e.g. attendance_logs.id
   created_at TEXT DEFAULT (datetime('now')),
   FOREIGN KEY(user_id) REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, is_read, created_at DESC);
+
+-- Parent/guardian users linked to students (secure, admin-managed; never inferred from email/username).
+CREATE TABLE IF NOT EXISTS parent_student_links (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  parent_user_id INTEGER NOT NULL,
+  student_user_id INTEGER NOT NULL,
+  linked_by INTEGER,
+  linked_at TEXT DEFAULT (datetime('now')),
+  status TEXT NOT NULL DEFAULT 'active', -- active | revoked
+  FOREIGN KEY(parent_user_id) REFERENCES users(id),
+  FOREIGN KEY(student_user_id) REFERENCES users(id),
+  FOREIGN KEY(linked_by) REFERENCES users(id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_parent_student_links_unique
+  ON parent_student_links(parent_user_id, student_user_id) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS idx_parent_student_links_parent ON parent_student_links(parent_user_id, status);
+CREATE INDEX IF NOT EXISTS idx_parent_student_links_student ON parent_student_links(student_user_id, status);
+
+-- Notification delivery tracking (in-app now; SMS/email/WhatsApp providers plug in later).
+CREATE TABLE IF NOT EXISTS notification_delivery (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  notification_id INTEGER NOT NULL,
+  channel TEXT NOT NULL DEFAULT 'in_app', -- in_app | sms | email | whatsapp
+  status TEXT NOT NULL DEFAULT 'sent',    -- sent | failed | pending | corrected
+  delivered_at TEXT,
+  provider_reference TEXT,
+  error_message TEXT,
+  created_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY(notification_id) REFERENCES notifications(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_notification_delivery_notif ON notification_delivery(notification_id);
+CREATE INDEX IF NOT EXISTS idx_notification_delivery_channel_status ON notification_delivery(channel, status);
 
 -- Tracks one-time upgrades so staff edits are never overwritten on restart.
 CREATE TABLE IF NOT EXISTS app_meta (
@@ -319,7 +353,14 @@ ensureColumn('orders', 'cancelled_at', 'ALTER TABLE orders ADD COLUMN cancelled_
 ensureColumn('orders', 'picked_up_by', 'ALTER TABLE orders ADD COLUMN picked_up_by INTEGER REFERENCES users(id)');
 ensureColumn('users', 'student_id', 'ALTER TABLE users ADD COLUMN student_id TEXT');
 
-// Old pending orders need a payment deadline too.
+// Notification schema upgrades for existing databases.
+ensureColumn('notifications', 'related_type', 'ALTER TABLE notifications ADD COLUMN related_type TEXT');
+ensureColumn('notifications', 'related_id', 'ALTER TABLE notifications ADD COLUMN related_id INTEGER');
+db.exec(
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_attendance_session
+   ON notifications(user_id, related_type, related_id, kind)
+   WHERE related_type IS NOT NULL AND related_id IS NOT NULL`
+);
 db.exec(
   "UPDATE orders SET reservation_expires_at = datetime(created_at, '+15 minutes') WHERE reservation_expires_at IS NULL AND status = 'pending'"
 );
@@ -410,7 +451,7 @@ if (userCount === 0) {
 
   db.prepare(
     'INSERT INTO student_status (user_id, attendance_pct, fee_status, library_books_due) VALUES (1, 87.5, ?, 1)'
-  ).run('Paid');
+  ).run('Pending');
 }
 
 // Legacy data cleanup runs exactly once AFTER seeding, so a fresh database

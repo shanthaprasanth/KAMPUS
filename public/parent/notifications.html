@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notifications - KAMPUS</title>
+<script src="/shared/theme.js"></script>
+<link rel="stylesheet" href="/shared/style.css">
+</head>
+<body>
+  <div class="topbar">
+    <a href="/parent/index.html">&larr; My children</a>
+    <span>Notifications</span>
+  </div>
+  <div class="container">
+    <div class="section-heading">
+      <div>
+        <h1>Notifications</h1>
+        <p class="muted">Attendance alerts for your linked children.</p>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span class="badge" id="unreadBadge" style="background:#fff3cd;color:#8a6a28;border-color:#efe3ba;">0 unread</span>
+        <button class="btn secondary" id="markReadBtn" type="button">Mark all read</button>
+      </div>
+    </div>
+
+    <div class="section-heading" style="margin-top:10px;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <button class="btn secondary" id="filterAll" type="button">All</button>
+        <button class="btn secondary" id="filterLate" type="button">Late arrivals</button>
+        <button class="btn secondary" id="filterAbsent" type="button">Absences</button>
+        <button class="btn secondary" id="filterUnread" type="button">Unread only</button>
+      </div>
+    </div>
+
+    <div id="list">Loading...</div>
+    <p id="emptyHint" class="muted" style="display:none;">No notifications yet.</p>
+  </div>
+
+  <script src="/shared/auth.js"></script>
+  <script src="/shared/nav.js"></script>
+  <script>
+    Kahe.requireLogin();
+    const esc = (v) => String(v ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+    const user = Kahe.getUser() || {};
+    let items = [];
+    let filter = 'all';
+
+    function typeLabel(n) {
+      const k = String(n.kind || '').toLowerCase();
+      const b = (n.body || '').toLowerCase();
+      const t = (n.title || '').toLowerCase();
+      if (k === 'attendance_late' || t.includes('late') || b.includes('late')) return { label: 'Late arrival', cls: 'pending' };
+      if (k === 'attendance_absent' || t.includes('absence') || b.includes('absent')) return { label: 'Absence', cls: 'expired' };
+      if (k === 'attendance') return { label: 'Attendance', cls: 'picked_up' };
+      return { label: 'Notice', cls: 'paid' };
+    }
+    function fmt(v){ if(!v) return '-'; const d=new Date(String(v).replace(' ','T')); return Number.isFinite(d.getTime())?d.toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):v; }
+
+    function studentName(n){
+      // Resolved from the related attendance record (server sets student_name), else parse from body/title.
+      if (n.student_name) return esc(n.student_name);
+      const m = (n.title || '').match(/^(Late arrival alert|Absence alert|Attendance corrected):\s*([^(\n]+)/);
+      if (m) return esc(m[2].trim());
+      const m2 = (n.body || '').match(/Your child\s+([^(\n]+?)\s*\(/);
+      if (m2) return esc(m2[1].trim());
+      return '-';
+    }
+    function isLate(n){ return /late/.test(((n.title||'')+' '+(n.body||'')).toLowerCase()); }
+    function isAbsent(n){ return /absent/.test(((n.title||'')+' '+(n.body||'')).toLowerCase()); }
+
+    function render(){
+      const list = document.getElementById('list');
+      const badge = document.getElementById('unreadBadge');
+      const empty = document.getElementById('emptyHint');
+      const filtered = items.filter(n => {
+        if (filter === 'unread') return !n.is_read;
+        if (filter === 'late') return isLate(n);
+        if (filter === 'absent') return isAbsent(n);
+        return true;
+      });
+      const unread = items.filter(n => !n.is_read).length;
+      badge.textContent = `${unread} unread`;
+      badge.style.display = unread ? 'inline-block' : 'none';
+      document.getElementById('markReadBtn').style.display = unread ? 'inline-block' : 'none';
+      if (!filtered.length) {
+        list.innerHTML = '';
+        empty.style.display = 'block';
+        return;
+      }
+      empty.style.display = 'none';
+      list.innerHTML = filtered.map(n => {
+        const tl = typeLabel(n);
+        const read = n.is_read;
+        return `
+        <div class="card notification-item ${read ? '' : 'unread'}" style="${read ? '' : 'border-left:4px solid #14a39a;'}">
+          <div class="section-heading">
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
+                <h2 style="margin:0 0 4px;font-size:0.98rem;">${esc(tl.label)} alert</h2>
+                <span class="badge ${tl.cls}">${tl.label}</span>
+              </div>
+              <div style="font-weight:700; color:var(--ink); margin:2px 0 2px;">Student: ${studentName(n)}</div>
+              <div class="muted" style="margin:0 0 2px;">${esc(n.body)}</div>
+              <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+                <span class="muted" style="font-size:0.78rem;white-space:nowrap;">Sent: ${fmt(n.created_at)}</span>
+                ${n.related_id ? `<span class="muted" style="font-size:0.78rem;white-space:nowrap;">Record: #${n.related_id}</span>` : ''}
+                <span class="${read ? 'muted' : 'success'}" style="font-size:0.78rem;font-weight:700;">${read ? 'Read' : 'Unread'}</span>
+              </div>
+            </div>
+            ${!read ? `<button class="btn secondary" data-read="${n.id}" style="min-height:34px;padding:6px 10px;font-size:0.78rem;">Mark read</button>` : ''}
+          </div>
+        </div>`;
+      }).join('');
+      list.querySelectorAll('[data-read]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          try {
+            await Kahe.api(`/api/parent/notifications/${btn.dataset.read}/read`, { method: 'POST' });
+            loadAll();
+          } catch (e) { alert(e.message); }
+        });
+      });
+    }
+
+    async function loadAll(){
+      const list = document.getElementById('list');
+      try {
+        const data = await Kahe.api('/api/parent/notifications');
+        items = data.items || [];
+        render();
+      } catch (e) {
+        list.innerHTML = `<div class="card"><span class="error">${esc(e.message)}</span></div>`;
+      }
+    }
+
+    document.getElementById('markReadBtn').addEventListener('click', async () => {
+      try {
+        await Kahe.api('/api/parent/notifications/read-all', { method: 'POST' });
+        loadAll();
+      } catch (e) { alert(e.message); }
+    });
+    document.getElementById('filterAll')?.addEventListener('click', () => { filter = 'all'; render(); });
+    document.getElementById('filterLate')?.addEventListener('click', () => { filter = 'late'; render(); });
+    document.getElementById('filterAbsent')?.addEventListener('click', () => { filter = 'absent'; render(); });
+    document.getElementById('filterUnread')?.addEventListener('click', () => { filter = 'unread'; render(); });
+
+    loadAll();
+  </script>
+</body>
+</html>

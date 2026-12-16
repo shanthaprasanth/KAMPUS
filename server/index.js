@@ -38,6 +38,7 @@ const studentRoutes = require('./routes/student');
 const featureRoutes = require('./routes/features');
 const settingsRoutes = require('./routes/settings');
 const messageRoutes = require('./routes/messages');
+const attendanceRoutes = require('./routes/attendance');
 
 const app = express();
 
@@ -64,6 +65,7 @@ app.use('/api/student', studentRoutes);
 app.use('/api', featureRoutes);
 app.use('/api', settingsRoutes);
 app.use('/api', messageRoutes);
+app.use('/api', attendanceRoutes);
 
 // Basic health check
 app.get('/api/health', (req, res) => res.json({ ok: true }));

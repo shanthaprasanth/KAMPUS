@@ -24,7 +24,7 @@ function audit(actorUserId, action, entityType, entityId, details) {
 
 const DEFAULTS = {
   institution: { name: 'KAMPUS', code: '', address: '', contactEmail: '', contactPhone: '', academicYear: '', timezone: 'Asia/Kolkata' },
-  attendance: { gateCutoffTime: '09:30', firstPeriodCutoffTime: '09:45', absentNotificationEnabled: true },
+  attendance: { gateCutoffTime: '09:30', firstPeriodCutoffTime: '09:45', lateArrivalTime: '', absenceNotificationTime: '', absentNotificationEnabled: true },
   fees: { currency: 'INR', allowPartialPayments: true, minimumPaymentAmount: 1, receiptPrefix: 'KMP', dueReminderEnabled: true },
   payments: { razorpayEnabled: false, mockPaymentsEnabled: process.env.NODE_ENV !== 'production', webhookConfigured: false },
   notifications: { inAppEnabled: true, emailEnabled: false, smsEnabled: false, feeReminders: true, attendanceAlerts: true, announcementAlerts: true, messageAlerts: true },
@@ -122,7 +122,7 @@ router.put('/settings/admin/:section', requireAuth, requireRole('admin'), (req, 
     else if (type === 'number') { const n = Number(v); if (Number.isFinite(n)) next[k] = n; }
   };
   if (section === 'institution') { ['name','code','address','contactEmail','contactPhone','academicYear','timezone'].forEach(k=>set(k,'string',200)); }
-  if (section === 'attendance') { set('gateCutoffTime','string',10); set('firstPeriodCutoffTime','string',10); set('absentNotificationEnabled','boolean'); }
+  if (section === 'attendance') { set('gateCutoffTime','string',10); set('firstPeriodCutoffTime','string',10); set('lateArrivalTime','string',10); set('absenceNotificationTime','string',10); set('absentNotificationEnabled','boolean'); }
   if (section === 'fees') { set('currency','string',10); set('allowPartialPayments','boolean'); set('minimumPaymentAmount','number'); set('receiptPrefix','string',20); set('dueReminderEnabled','boolean'); if (next.minimumPaymentAmount < 1) next.minimumPaymentAmount = 1; }
   if (section === 'payments') { set('razorpayEnabled','boolean'); set('mockPaymentsEnabled','boolean'); }
   if (section === 'notifications') { ['inAppEnabled','emailEnabled','smsEnabled','feeReminders','attendanceAlerts','announcementAlerts','messageAlerts'].forEach(k=>set(k,'boolean')); }

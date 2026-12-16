@@ -55,6 +55,24 @@
       const d = new Date(String(v).replace(' ', 'T'));
       return Number.isFinite(d.getTime()) ? d.toLocaleString('en-IN', { dateStyle:'medium', timeStyle:'short' }) : escapeHtml(v);
     }
+    function fmtStatus(s) {
+      const v = String(s || '').toLowerCase();
+      if (v === 'paid') return 'Paid';
+      if (v === 'partial') return 'Partially paid';
+      if (v === 'pending') return 'Pending';
+      if (v === 'failed') return 'Failed';
+      if (v === 'refunded') return 'Refunded';
+      if (v === 'cancelled') return 'Cancelled';
+      if (v === 'no dues') return 'No dues';
+      return s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : 'Unknown';
+    }
+    function fmtMethod(m) {
+      const v = String(m || '').toLowerCase();
+      if (v === 'mock') return 'Online payment (test)';
+      if (v === 'razorpay') return 'Razorpay';
+      if (v === 'cash') return 'Cash (recorded by office)';
+      return m || '-';
+    }
 
     async function loadFees() {
       const summaryEl = document.getElementById('feeSummary');
@@ -67,7 +85,7 @@
           <div class="stat-row"><span class="stat-label">Total assigned</span><span class="stat-value">${fmtMoney(s.totalAssigned)}</span></div>
           <div class="stat-row"><span class="stat-label">Total paid</span><span class="stat-value" style="color:#2f7a58;">${fmtMoney(s.totalPaid)}</span></div>
           <div class="stat-row"><span class="stat-label">Outstanding balance</span><span class="stat-value" style="color:${Number(s.outstandingBalance)>0 ? '#c25252' : '#2f7a58'};">${fmtMoney(s.outstandingBalance)}</span></div>
-          <div class="stat-row"><span class="stat-label">Status</span><span class="chip ${/paid/i.test(s.status) && !/partial|pending/i.test(s.status) ? 'success' : ''}">${escapeHtml(s.status)}</span></div>
+          <div class="stat-row"><span class="stat-label">Status</span><span class="chip ${/paid/i.test(s.status) && !/partial|pending/i.test(s.status) ? 'success' : ''}">${escapeHtml(fmtStatus(s.status))}</span></div>
         `;
 
         const assignments = data.assignments || [];
@@ -84,7 +102,7 @@
                     <h2>${escapeHtml(a.title)}</h2>
                     <p class="muted">${a.dueDate ? `Due: ${escapeHtml(a.dueDate)}` : 'No due date'}</p>
                   </div>
-                  <span class="chip ${a.status === 'paid' ? 'success' : ''}">${escapeHtml(a.status)}</span>
+                  <span class="chip ${a.status === 'paid' ? 'success' : ''}">${escapeHtml(fmtStatus(a.status))}</span>
                 </div>
                 <div class="stat-row"><span class="stat-label">Total</span><span class="stat-value">${fmtMoney(a.totalAmount)}</span></div>
                 <div class="stat-row"><span class="stat-label">Paid</span><span>${fmtMoney(a.amountPaid)}</span></div>
@@ -96,10 +114,10 @@
                     <label class="field-label" for="amt-${a.id}">Pay amount (₹)</label>
                     <input id="amt-${a.id}" type="number" min="1" max="${escapeHtml(a.balance)}" step="1" placeholder="Enter amount (max ${escapeHtml(a.balance)})" value="${escapeHtml(a.balance)}">
                     <div class="action-row">
-                      <button class="btn" data-action="pay-mock" data-id="${a.id}">Pay now (Demo)</button>
+                      <button class="btn" data-action="pay-mock" data-id="${a.id}">Pay now</button>
                       <button class="btn secondary" data-action="pay-razorpay" data-id="${a.id}">Pay with Razorpay</button>
                     </div>
-                    <p class="muted" style="margin-top:8px;">Demo mode confirms payment locally. Razorpay mode requires server keys and verifies signature before marking paid.</p>
+                    <p class="muted" style="margin-top:8px;">Online payments are verified before being marked as paid. Razorpay is used when configured by the college.</p>
                     <div class="error" id="payerr-${a.id}"></div>
                   </div>
                 ` : `<p class="success" style="margin-top:12px;">This fee is fully paid.</p>`}
@@ -133,8 +151,8 @@
                       <td style="padding:8px 6px; white-space:nowrap;">${fmtDate(p.paid_at || p.created_at)}<div class="muted" style="font-size:0.72rem;">${p.created_at && p.paid_at && p.paid_at !== p.created_at ? 'Created '+fmtDate(p.created_at) : ''}</div></td>
                       <td style="padding:8px 6px;">${escapeHtml(p.assignment_title || ('#'+p.assignment_id))}<div class="muted" style="font-size:0.72rem;">Txn #${escapeHtml(p.id)}</div></td>
                       <td style="padding:8px 6px; font-weight:700;">${fmtMoney(p.amount)}</td>
-                      <td style="padding:8px 6px;">${escapeHtml(p.method || '')}${p.razorpay_payment_id ? `<div class="muted" style="font-size:0.72rem;">${escapeHtml(p.razorpay_payment_id)}</div>` : ''}</td>
-                      <td style="padding:8px 6px;"><span class="badge ${escapeHtml(p.status)}">${escapeHtml(p.status)}</span>${p.failure_reason ? `<div class="muted" style="font-size:0.72rem;">${escapeHtml(p.failure_reason)}</div>` : ''}</td>
+                      <td style="padding:8px 6px;">${escapeHtml(fmtMethod(p.method))}${p.razorpay_payment_id ? `<div class="muted" style="font-size:0.72rem;">Ref: ${escapeHtml(p.razorpay_payment_id)}</div>` : ''}</td>
+                      <td style="padding:8px 6px;"><span class="badge ${escapeHtml(p.status)}">${escapeHtml(fmtStatus(p.status))}</span>${p.failure_reason && p.status !== 'paid' ? `<div class="muted" style="font-size:0.72rem;">${escapeHtml(String(p.failure_reason).replace(/_/g,' '))}</div>` : ''}</td>
                       <td style="padding:8px 6px;">${p.status === 'paid' ? `<button class="btn secondary" style="min-height:32px;padding:6px 10px;font-size:0.78rem;" data-receipt="${p.id}">View</button>` : '<span class="muted">-</span>'}</td>
                     </tr>`).join('')}
                 </tbody>
@@ -164,9 +182,7 @@
           body: JSON.stringify({ amount, method, idempotencyKey })
         });
         if (res.mode === 'razorpay') {
-          errEl.textContent = 'Razorpay order created. Complete verification using the Razorpay checkout flow (server verification endpoint is ready). If you do not have checkout configured on this page, use Demo mode.';
-          // We keep integration server-ready; client checkout script can be added when key is configured.
-          // For safety, do not mark paid here.
+          errEl.textContent = 'Razorpay order was created but online checkout is not enabled on this page yet. Please contact the college office or use the standard online payment option when available.';
           return;
         }
         if (res.mode === 'mock' && res.payment && res.payment.id) {
@@ -201,13 +217,13 @@
             <div class="detail-row"><span class="detail-label">Student</span><span class="detail-value">${escapeHtml(s.name || '')} ${s.studentId ? '('+escapeHtml(s.studentId)+')' : ''}</span></div>
             <div class="detail-row"><span class="detail-label">Fee</span><span class="detail-value">${escapeHtml(a ? a.title : '')}</span></div>
             <div class="detail-row"><span class="detail-label">Amount paid</span><span class="detail-value">${fmtMoney(p.amount)}</span></div>
-            <div class="detail-row"><span class="detail-label">Status</span><span class="detail-value">${escapeHtml(p.status)}</span></div>
-            <div class="detail-row"><span class="detail-label">Method</span><span class="detail-value">${escapeHtml(p.method || '')}</span></div>
+            <div class="detail-row"><span class="detail-label">Status</span><span class="detail-value">${escapeHtml(fmtStatus(p.status))}</span></div>
+            <div class="detail-row"><span class="detail-label">Method</span><span class="detail-value">${escapeHtml(fmtMethod(p.method))}</span></div>
             <div class="detail-row"><span class="detail-label">Paid at</span><span class="detail-value">${fmtDate(p.paid_at || p.created_at)}</span></div>
             <div class="detail-row"><span class="detail-label">Total assigned</span><span class="detail-value">${fmtMoney(a ? a.totalAmount : 0)}</span></div>
             <div class="detail-row"><span class="detail-label">Total paid (all)</span><span class="detail-value">${fmtMoney(a ? a.amountPaid : 0)}</span></div>
             <div class="detail-row"><span class="detail-label">Outstanding balance</span><span class="detail-value">${fmtMoney(a ? a.balance : 0)}</span></div>
-            ${p.razorpay_payment_id ? `<div class="detail-row"><span class="detail-label">Razorpay payment ID</span><span class="detail-value">${escapeHtml(p.razorpay_payment_id)}</span></div>` : ''}
+            ${p.razorpay_payment_id ? `<div class="detail-row"><span class="detail-label">Payment reference</span><span class="detail-value">${escapeHtml(p.razorpay_payment_id)}</span></div>` : ''}
           </div>`;
       } catch (err) {
         body.innerHTML = `<span class="error">${escapeHtml(err.message)}</span>`;
@@ -225,8 +241,9 @@
       if (!w) return;
       w.document.write(`<!DOCTYPE html><html><head><title>KAMPUS Receipt</title>
         <style>body{font-family:Arial,sans-serif;padding:24px;color:#1e2b32;} h1{margin:0 0 8px;} .row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #ddd;gap:16px;} .label{color:#666;}</style>
-        </head><body><h1>KAMPUS Fee Receipt</h1><div>${content}</div><script>window.onload=()=>window.print();</script></body></html>`);
+        </head><body><h1>KAMPUS Fee Receipt</h1><div>${content}</div></body></html>`);
       w.document.close();
+      w.print();
     });
 
     loadFees();

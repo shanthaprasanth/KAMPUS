@@ -33,6 +33,18 @@
     { key: 'profile', label: 'Profile', href: '/student/index.html', paths: ['/student/index.html', '/settings/index.html', '/student/fees.html', '/student/attendance.html', '/student/id-card.html', '/student/notifications.html'] }
   ];
 
+  // Parent role sees linked-children dashboard and their notifications instead
+  // of the student-focused tabs.
+  if (user && user.role === 'parent') {
+    tabs.splice(0, tabs.length);
+    tabs.push(
+      { key: 'home', label: 'Home', href: '/parent/index.html', paths: ['/parent/index.html'] },
+      { key: 'messages', label: 'Messages', href: '/messages/index.html', paths: ['/messages/index.html'] },
+      { key: 'notifications', label: 'Notifications', href: '/parent/notifications.html', paths: ['/parent/notifications.html'] },
+      { key: 'profile', label: 'My children', href: '/parent/index.html', paths: ['/parent/index.html'] }
+    );
+  }
+
   const active = tabs.find(tab => tab.paths.includes(path));
 
   const nav = document.createElement('nav');
